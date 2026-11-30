@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   var C = window.Core, Seed = window.Seed;
-  var boot = { staff: [], schoolName: 'Staff schedule', adminName: '', authConfigured: true, storage: 'file', loaded: false, error: '' };
+  var boot = { staff: [], schoolName: 'Staff schedule', adminName: '', authConfigured: true, storage: 'file', loaded: false, error: '', timeOff: [], pendingTimeOff: 0 };
 
   // ---------------------------------------------------------------- state
   var state = null;      // { version, seedVersion, seededWeekStart, userEdited, settings, positions, locations, teachers, assignments }
@@ -86,7 +86,7 @@
   }
   function loadState() {
     return api('GET', '/api/state').then(function (j) {
-      if (j.__status === 200) { state = sanitizeSettings(j.state); session = { teacherId: j.me, role: j.role }; boot.storage = j.storage || boot.storage; }
+      if (j.__status === 200) { state = sanitizeSettings(j.state); session = { teacherId: j.me, role: j.role }; boot.storage = j.storage || boot.storage; boot.timeOff = Array.isArray(j.timeOff) ? j.timeOff : []; boot.pendingTimeOff = j.pendingTimeOff || 0; }
       else { state = null; session = null; }
     }).catch(function () { state = null; session = null; });
   }
@@ -153,6 +153,7 @@
     tag: svg('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>'),
     warn: svg('<path d="M12 3 2 21h20L12 3Z"/><path d="M12 10v5M12 18h.01"/>'),
     calendar: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+    sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>'),
     board: svg('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>'),
     people: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.5A5 5 0 0 1 21.5 20"/>'),
     person: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
@@ -509,7 +510,7 @@
     var schedMin = weekMine.reduce(function (n, v) { return n + shiftMinutes(v); }, 0);
 
     var html = '<header class="topbar"><span class="brand">' + esc(state.settings.schoolName) + '</span><div class="actions">' +
-      (admin ? '' : '<a class="btn btn-sm btn-outline" href="/clock">' + ICON.clock + 'My hours</a>') +
+      (admin ? '' : '<a class="btn btn-sm btn-outline" href="/clock">' + ICON.clock + 'My hours</a><a class="btn btn-sm btn-outline" href="/timeoff">' + ICON.sun + 'Time off</a>') +
       '<button class="btn btn-sm btn-ghost" type="button" data-action="logout">' + ICON.logout + 'Log out</button></div></header>';
     html += '<section class="greeting"><p class="date">' + esc(C.formatDate(today, 'long')) + '</p><h1>' + esc(C.greeting(nowHour())) + ', ' + esc(C.firstName(user.name)) + '</h1></section>';
 
@@ -602,6 +603,7 @@
     }).join(' · ') + '</p>';
   }
   function K() { return C.indexBy(state.classes || []); }
+  function timeOffOn(teacherId, dateIso) { return (boot.timeOff || []).filter(function (r) { return r.teacherId === teacherId && dateIso >= r.from && dateIso <= r.to; })[0] || null; }
   function classLabel(id) { var c = K()[id]; return c ? c.label : ''; }
   function classList(v) { return (Array.isArray(v && v.classIds) ? v.classIds : []).filter(function (id) { return !!K()[id]; }); }
   // "Classes: 3 Year Old, VPK A" as small tags. Empty string when the shift has no classes.
@@ -700,8 +702,8 @@
     var tabs = admin
       ? [['dash', 'Dash', ICON.board], ['admin-week', 'Week', ICON.calendar], ['admin-board', 'Rooms', ICON.pin], ['admin-staff', 'Staff', ICON.people], ['admin-menu', 'Menu', ICON.menu]]
       : [['dash', 'Dash', ICON.board], ['me', 'My day', ICON.calendar]];
-    var extra = admin ? '' : '<a class="tab" href="/badge">' + ICON.person + '<span>Badge</span></a>';
-    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 1 : 2)) + '" aria-label="Sections"><span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>' + tabs.map(function (t) {
+    var extra = admin ? '' : '<a class="tab" href="/badge">' + ICON.person + '<span>Badge</span></a><a class="tab" href="/timeoff">' + ICON.sun + '<span>Time off</span></a>';
+    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 1 : 3)) + '" aria-label="Sections"><span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>' + tabs.map(function (t) {
       return '<a class="tab' + (active === t[0] ? ' is-active' : '') + '" href="#' + t[0] + '" data-action="nav" data-route="' + t[0] + '"' + (active === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></a>';
     }).join('');
     html += extra + (admin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Hours</span></a>');
@@ -985,6 +987,9 @@
       '<label class="check"><input type="checkbox" data-change="show-pins"' + (state.settings.showDemoPins ? ' checked' : '') + '> Show demo PINs on the login screen</label>' +
       '<button class="btn btn-outline" type="button" data-action="reset-demo">Reset demo data</button>' +
       '<p class="hint">Restores the sample week and staff. Everything you changed is removed.</p></div>';
+    html += '<div class="card menu-card section"><h2>Time off</h2>' +
+      '<a class="btn ' + (boot.pendingTimeOff ? 'btn-primary' : 'btn-outline') + '" href="/admin/timeoff">' + ICON.sun + 'Time-off requests' + (boot.pendingTimeOff ? ' <span class="badge">' + boot.pendingTimeOff + ' waiting</span>' : '') + '</a>' +
+      '<p class="hint">Teachers ask from their Time off tab. Approve or deny here; the shift editor warns when someone has approved time off that day.</p></div>';
     html += '<div class="card menu-card section"><h2>Staff & rooms</h2>' +
       '<a class="btn btn-outline" href="#admin-staff" data-action="nav" data-route="admin-staff">' + ICON.people + 'Staff list</a>' +
       '<button class="btn btn-outline" type="button" data-action="go-rooms">' + ICON.pin + 'Rooms & classrooms</button>' +
@@ -1229,6 +1234,8 @@
     if (clashes.length) boxHtml += '<div class="conflict-box"><strong>' + ICON.warn + ' ' + esc(C.firstName(teacher ? teacher.name : 'This teacher')) + ' is already booked then</strong>' +
       clashes.map(function (o) { return '<span>' + esc(C.formatRange(o.start, o.end)) + ' · ' + esc(locName(o.locationId)) + ' (' + esc(posLabel(o.positionId)) + ')</span>'; }).join('') +
       '<span class="small">You can still save, but fix the overlap before publishing.</span></div>';
+    var off = teacher && C.isValidISODate(m.date) ? timeOffOn(teacher.id, m.date) : null;
+    if (off) boxHtml += '<div class="conflict-box"><strong>' + ICON.warn + ' ' + esc(C.firstName(teacher.name)) + ' has approved time off ' + esc(off.from === off.to ? 'on ' + C.formatDate(off.from, 'short') : C.formatDate(off.from, 'short') + ' to ' + C.formatDate(off.to, 'short')) + '</strong><span class="small">You can still save, but they are not expected in.</span></div>';
     if (val.warnings.length) boxHtml += '<div class="conflict-box soft">' + val.warnings.map(function (w) { return '<span>' + ICON.info + ' ' + esc(w) + '</span>'; }).join('') + '</div>';
     box.innerHTML = boxHtml;
     // Preview

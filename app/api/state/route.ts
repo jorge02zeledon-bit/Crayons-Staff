@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { loadState, saveState, teacherView, validateIncoming, type ScheduleState } from "@/lib/schedule";
 import { storageMode } from "@/lib/store";
 import { notifyPublished } from "@/lib/notify";
+import { allRequests, approvedRanges } from "@/lib/timeoff";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,8 +13,10 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const s = await loadState();
-  if (session.role === "admin") return NextResponse.json({ me: session.teacherId, role: "admin", state: s, storage: storageMode() });
-  return NextResponse.json({ me: session.teacherId, role: "teacher", state: teacherView(s, session.teacherId), storage: storageMode() });
+  const timeOff = approvedRanges(await allRequests().catch(() => []));
+  const pendingCount = session.role === "admin" ? (await allRequests().catch(() => [])).filter((r) => r.status === "pending").length : 0;
+  if (session.role === "admin") return NextResponse.json({ me: session.teacherId, role: "admin", state: s, storage: storageMode(), timeOff, pendingTimeOff: pendingCount });
+  return NextResponse.json({ me: session.teacherId, role: "teacher", state: teacherView(s, session.teacherId), storage: storageMode(), timeOff: timeOff.filter((r) => r.teacherId === session.teacherId) });
 }
 
 /** PUT /api/state: admins save the whole document (the schedule builder works on it in the browser). */

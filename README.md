@@ -13,6 +13,8 @@ Staff site for the school: a phone-first **schedule** that tells each teacher wh
 | `/kiosk` | the office tablet | Unlock once with the kiosk password. Scans QR badges with the camera, accepts USB/Bluetooth card and barcode readers (they type the code), or a code typed by hand. Shows the person, their state, and big buttons for what they can do. |
 | `/admin/hours` | admins | Hours worked per person and per day for any date range, break time, missing punches flagged, CSV download, and a form to add or remove a punch. |
 | `/badge` | each person | Their own digital badge (logo, name, position, QR code) and, when enabled, an **Add to Apple Wallet** button. The session decides whose badge; nobody can open another person's. |
+| `/timeoff` | teachers | Ask for time off (dates, type, note), see pending and answered requests, cancel one. |
+| `/admin/timeoff` | admins | Approve or deny requests with an optional reply; shows published shifts on the requested days. |
 | `/admin/badges` | admins | Printable QR badge for every active person. |
 
 ## How the break clock works
@@ -77,6 +79,7 @@ node scripts/e2e.mjs http://localhost:3000   # browser click-through against a r
 ## Data
 
 - **Schedule document** (one JSON object, key `schedule:state`): `settings`, `positions`, `locations`, `teachers` (name, role, usualArea, usualPositionId, usualLocationId, pin, active, badgeCode) and `assignments` (teacherId, date, start, end, area, locationId, positionId, coveringForTeacherId, note, and the `published` snapshot teachers actually see). Teachers receive a trimmed copy with no PINs, badge codes or drafts.
+- **Time off** (key `timeoff:requests`): `{ id, teacherId, from, to, kind: vacation | sick | personal | other, note, status: pending | approved | denied | cancelled, createdAt, decidedAt, decidedBy, reply }`. Approved ranges ride along with `GET /api/state` so the shift editor can warn. New requests push to admins; decisions push to the teacher.
 - **Punches** (one array per local month, key `clock:YYYY-MM`): `{ id, teacherId, type: in | break_start | break_end | out, at (ISO), source: kiosk-qr | kiosk-card | kiosk-tap | admin (phone appears only on entries made before phone punching was removed), note }`.
 - **Repeat**: the shift editor can copy a shift to chosen weekdays through an end date (one tap for Mon–Fri through June 30). Copies share a `seriesId`; a series shift offers "remove this and all later ones" and "apply these changes to the later ones". Days where the person already has that time slot are skipped.
 - **Classes** (`classes`: `{ id, label, area }`) are tags a shift can carry in `classIds` (who the person is actually covering, e.g. a 4s teacher with a mixed 3s/4s group). They are part of the published snapshot and show on the teacher's card, the week list, the team grid and the admin views. Admins manage the list under Staff & rooms.
