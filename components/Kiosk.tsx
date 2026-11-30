@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pickPhrase } from "@/lib/phrases";
 
 type PunchType = "in" | "break_start" | "break_end" | "out";
 type Lookup = { teacher: { id: string; name: string }; tz: string; state: "off" | "working" | "break"; since: string | null; stale: boolean; allowed: PunchType[]; error?: string };
@@ -10,6 +11,24 @@ const STATE_TEXT = { off: "Not clocked in", working: "Working", break: "On break
 function fmt(iso: string, tz: string) {
   return new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 }
+function hourIn(tz: string) {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date())) || 0;
+}
+const VOICE_KEY = "kiosk.voice";
+
+/** Say a line out loud on this tablet. Silent where the browser has no speech, or voice is off. */
+function speak(text: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/—/g, ","));
+    u.lang = "en-US"; u.rate = 0.95;
+    const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
+    const pick = voices.find((v) => /Samantha|Google US English|Aria|Jenny|Zira/i.test(v.name)) || voices[0];
+    if (pick) u.voice = pick;
+    window.speechSynthesis.speak(u);
+  } catch { /* no speech on this device */ }
+}
 
 /**
  * Scans badges three ways: the tablet camera (QR), a USB/Bluetooth barcode or card
@@ -18,7 +37,9 @@ function fmt(iso: string, tz: string) {
 export function Kiosk({ schoolName }: { schoolName: string }) {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [source, setSource] = useState<"kiosk-qr" | "kiosk-card" | "kiosk-tap">("kiosk-tap");
-  const [done, setDone] = useState<{ name: string; what: string; at: string } | null>(null);
+  const [done, setDone] = useState<{ name: string; what: string; at: string; say: string } | null>(null);
+  const [voice, setVoice] = useState(true);
+  const voiceRef = useRef(true);
   const [error, setError] = useState("");
   const [cameraState, setCameraState] = useState<"idle" | "on" | "unavailable">("idle");
   const [typed, setTyped] = useState("");
@@ -51,10 +72,25 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
     const r = await fetch("/api/kiosk", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ badgeCode: lastCodeRef.current.code, type, source }) });
     const j = await r.json();
     if (!r.ok) { setError(j.error || "That did not go through. Scan again."); setLookup(null); return; }
-    setDone({ name: j.teacher.name, what: PAST[type], at: fmt(new Date().toISOString(), j.tz) });
+    const say = pickPhrase(type, j.teacher.name, hourIn(j.tz));
+    setDone({ name: j.teacher.name, what: PAST[type], at: fmt(new Date().toISOString(), j.tz), say });
+    if (voiceRef.current) speak(say);
     setLookup(null);
     lastCodeRef.current = { code: "", at: 0 };
-    setTimeout(() => setDone((d) => (d && d.name === j.teacher.name ? null : d)), 6000);
+    setTimeout(() => setDone((d) => (d && d.name === j.teacher.name ? null : d)), 8000);
+  }
+
+  // Voice on or off is remembered per tablet. Browsers load voices lazily; ask early.
+  useEffect(() => {
+    try { const v = localStorage.getItem(VOICE_KEY); if (v === "0") { setVoice(false); voiceRef.current = false; } } catch { /* storage off */ }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices(); }
+  }, []);
+  function toggleVoice() {
+    const on = !voiceRef.current;
+    voiceRef.current = on; setVoice(on);
+    try { localStorage.setItem(VOICE_KEY, on ? "1" : "0"); } catch { /* storage off */ }
+    // Speaking inside the tap also unlocks audio on iPads, so later scans can talk without a touch.
+    if (on) speak("Voice is on."); else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }
 
   // Keyboard-wedge scanners type the code then Enter. Keep the hidden input focused.
@@ -120,7 +156,9 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
 
   return (
     <main className="kiosk">
-      <header className="topbar"><span className="brand">{schoolName}</span><a className="btn btn-sm btn-ghost" href="/schedule">Schedule</a></header>
+      <header className="topbar"><span className="brand">{schoolName}</span><div className="actions">
+        <button type="button" className={`btn btn-sm ${voice ? "btn-outline" : "btn-ghost"}`} onClick={toggleVoice} aria-pressed={voice} title={voice ? "Turn the voice off" : "Turn the voice on"}>{voice ? "🔊 Voice on" : "🔇 Voice off"}</button>
+        <a className="btn btn-sm btn-ghost" href="/schedule">Schedule</a></div></header>
       <h1>Scan your badge</h1>
       <p className="muted">Hold your badge up to the camera, or tap it on the card reader.</p>
 
@@ -145,8 +183,9 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
         </section>
       ) : done ? (
         <section className="card kiosk-done" role="status">
+          <div className="say">{done.say}</div>
           <div className="big">{done.name} {done.what}</div>
-          <div className="muted">{done.at}. Have a good one!</div>
+          <div className="muted">{done.at}</div>
         </section>
       ) : (
         <div className="scanner" style={{ marginTop: 16 }}>

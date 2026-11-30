@@ -37,7 +37,8 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .kiosk-actions { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin-top: 16px; }
 .kiosk-actions .btn { min-height: 84px; font-size: 22px; border-radius: 24px; }
 .kiosk-done { text-align: center; padding: 28px 20px; }
-.kiosk-done .big { font-family: var(--font-display); font-weight: 800; font-size: 34px; }
+.kiosk-done .say { font-family: var(--font-display); font-weight: 800; font-size: 36px; line-height: 1.15; color: var(--accent); margin-bottom: 10px; }
+.kiosk-done .big { font-size: 20px; font-weight: 600; }
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .badge-card { background: #fff; color: #1d1b19; border: 1px solid #c9c3ba; border-radius: 16px; padding: 18px; display: grid; justify-items: center; gap: 6px; text-align: center; break-inside: avoid; }
 .badge-card svg { width: 170px; height: 170px; }
