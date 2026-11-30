@@ -80,6 +80,7 @@ node scripts/e2e.mjs http://localhost:3000   # browser click-through against a r
 - **Punches** (one array per local month, key `clock:YYYY-MM`): `{ id, teacherId, type: in | break_start | break_end | out, at (ISO), source: kiosk-qr | kiosk-card | kiosk-tap | admin (phone appears only on entries made before phone punching was removed), note }`.
 - **Repeat**: the shift editor can copy a shift to chosen weekdays through an end date (one tap for Mon–Fri through June 30). Copies share a `seriesId`; a series shift offers "remove this and all later ones" and "apply these changes to the later ones". Days where the person already has that time slot are skipped.
 - **Classes** (`classes`: `{ id, label, area }`) are tags a shift can carry in `classIds` (who the person is actually covering, e.g. a 4s teacher with a mixed 3s/4s group). They are part of the published snapshot and show on the teacher's card, the week list, the team grid and the admin views. Admins manage the list under Staff & rooms.
+- **Paid hours** = clocked time minus breaks, minus anything after the published end of that day's shift (`paidMin`; the excess is `unpaidMin`). Early clock-ins count in full; days with no published shift pay all clocked time. The hours report, CSV, dashboard tile and My hours all use paid time.
 - Logic lives in `public/s/core.js` (schedule) and `lib/clock.ts` (hours). The schedule UI itself is plain JavaScript in `public/s/`, served at `/schedule`; the clock, kiosk, hours and badges pages are React.
 
 ## Security notes

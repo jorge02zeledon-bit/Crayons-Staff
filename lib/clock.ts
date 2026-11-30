@@ -67,6 +67,9 @@ export type DaySummary = {
   firstIn: string | null;    // ISO
   lastOut: string | null;    // ISO
   workedMin: number;         // shift time minus breaks (closed shifts only)
+  paidMin: number;           // workedMin with everything after the scheduled end taken off
+  unpaidMin: number;         // workedMin - paidMin: time clocked after the scheduled end
+  scheduled: { start: string; end: string } | null; // the published shift that day (HH:MM, local), if any
   breakMin: number;
   breaks: number;
   punches: Punch[];
@@ -78,8 +81,26 @@ function minutesBetween(a: string, b: string): number {
   return Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000));
 }
 
+/** The instant (ms since epoch) of a local wall-clock time on a local date in `tz`, DST-aware. */
+export function zonedTimeMs(dateIso: string, hhmm: string, tz: string): number {
+  const [y, mo, d] = dateIso.split("-").map(Number);
+  const [h, mi] = hhmm.split(":").map(Number);
+  // Start from the UTC guess, then correct by the zone's offset at that moment (twice, for DST edges).
+  let guess = Date.UTC(y, mo - 1, d, h, mi);
+  for (let i = 0; i < 2; i++) {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(guess));
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+    const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"));
+    guess += Date.UTC(y, mo - 1, d, h, mi) - asUtc;
+  }
+  return guess;
+}
+
+/** Who is scheduled when: (teacherId, local date) -> the published shift's times, or null. */
+export type ScheduleLookup = (teacherId: string, dateIso: string) => { start: string; end: string } | null;
+
 /** One summary per person per local day. */
-export function summarizeDays(punches: Punch[], tz: string): DaySummary[] {
+export function summarizeDays(punches: Punch[], tz: string, schedule?: ScheduleLookup): DaySummary[] {
   const groups = new Map<string, Punch[]>();
   for (const p of sortPunches(punches)) {
     const k = `${p.teacherId}|${localDate(p.at, tz)}`;
@@ -88,26 +109,38 @@ export function summarizeDays(punches: Punch[], tz: string): DaySummary[] {
   const out: DaySummary[] = [];
   for (const [k, list] of groups) {
     const [teacherId, date] = k.split("|");
-    const s: DaySummary = { teacherId, date, firstIn: null, lastOut: null, workedMin: 0, breakMin: 0, breaks: 0, punches: list, issues: [], open: false };
+    const sched = schedule ? schedule(teacherId, date) : null;
+    const s: DaySummary = { teacherId, date, firstIn: null, lastOut: null, workedMin: 0, paidMin: 0, unpaidMin: 0, scheduled: sched, breakMin: 0, breaks: 0, punches: list, issues: [], open: false };
+    // Paid time ends at the scheduled end of the shift; early clock-ins count in full.
+    const capMs = sched ? zonedTimeMs(date, sched.end, tz) : Infinity;
     let state: ClockState = "off"; let shiftStart: string | null = null; let breakStart: string | null = null; let shiftBreakMin = 0;
+    let workFrom: string | null = null; // start of the current stretch of working time (shift start or last break end)
+    const addStretch = (from: string, to: string) => {
+      const a = new Date(from).getTime(), b = new Date(to).getTime();
+      const paid = Math.max(0, Math.min(b, capMs) - a);
+      s.paidMin += Math.round(paid / 60000);
+    };
     for (const p of list) {
       if (p.type === "in") {
         if (state !== "off") { s.issues.push(`Clocked in again at ${localTime(p.at, tz)} without clocking out`); continue; }
-        state = "working"; shiftStart = p.at; shiftBreakMin = 0; if (!s.firstIn) s.firstIn = p.at;
+        state = "working"; shiftStart = p.at; workFrom = p.at; shiftBreakMin = 0; if (!s.firstIn) s.firstIn = p.at;
       } else if (p.type === "break_start") {
         if (state !== "working") { s.issues.push(`Break started at ${localTime(p.at, tz)} while ${state === "off" ? "not clocked in" : "already on break"}`); continue; }
-        state = "break"; breakStart = p.at;
+        state = "break"; breakStart = p.at; if (workFrom) addStretch(workFrom, p.at); workFrom = null;
       } else if (p.type === "break_end") {
         if (state !== "break" || !breakStart) { s.issues.push(`Break ended at ${localTime(p.at, tz)} without a break start`); continue; }
-        const m = minutesBetween(breakStart, p.at); shiftBreakMin += m; s.breakMin += m; s.breaks += 1; state = "working"; breakStart = null;
+        const m = minutesBetween(breakStart, p.at); shiftBreakMin += m; s.breakMin += m; s.breaks += 1; state = "working"; breakStart = null; workFrom = p.at;
       } else if (p.type === "out") {
         if (state === "off" || !shiftStart) { s.issues.push(`Clocked out at ${localTime(p.at, tz)} without clocking in`); continue; }
         if (state === "break" && breakStart) { const m = minutesBetween(breakStart, p.at); shiftBreakMin += m; s.breakMin += m; s.breaks += 1; s.issues.push(`Clocked out at ${localTime(p.at, tz)} while on break; the break was counted until then`); breakStart = null; }
         s.workedMin += Math.max(0, minutesBetween(shiftStart, p.at) - shiftBreakMin);
-        s.lastOut = p.at; state = "off"; shiftStart = null;
+        if (workFrom) addStretch(workFrom, p.at);
+        s.lastOut = p.at; state = "off"; shiftStart = null; workFrom = null;
       }
     }
     if (state !== "off") { s.open = true; s.issues.push("No clock-out recorded"); }
+    s.paidMin = Math.min(s.paidMin, s.workedMin);
+    s.unpaidMin = Math.max(0, s.workedMin - s.paidMin);
     out.push(s);
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.teacherId.localeCompare(b.teacherId));

@@ -1,4 +1,4 @@
-import { summarizeDays, type DaySummary, type Punch } from "./clock";
+import { summarizeDays, type DaySummary, type Punch, type ScheduleLookup } from "./clock";
 
 /** Range helpers and grouping for the hours report. */
 export function isoDate(d: Date, tz: string): string {
@@ -19,14 +19,14 @@ export function weekStart(iso: string): string {
 }
 export const isISODate = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
-export type PersonHours = { teacherId: string; days: DaySummary[]; workedMin: number; breakMin: number; issues: number };
+export type PersonHours = { teacherId: string; days: DaySummary[]; workedMin: number; paidMin: number; unpaidMin: number; breakMin: number; issues: number };
 
-export function groupByPerson(punches: Punch[], tz: string): PersonHours[] {
-  const days = summarizeDays(punches, tz);
+export function groupByPerson(punches: Punch[], tz: string, schedule?: ScheduleLookup): PersonHours[] {
+  const days = summarizeDays(punches, tz, schedule);
   const m = new Map<string, PersonHours>();
   for (const d of days) {
-    const e = m.get(d.teacherId) ?? { teacherId: d.teacherId, days: [], workedMin: 0, breakMin: 0, issues: 0 };
-    e.days.push(d); e.workedMin += d.workedMin; e.breakMin += d.breakMin; e.issues += d.issues.length;
+    const e = m.get(d.teacherId) ?? { teacherId: d.teacherId, days: [], workedMin: 0, paidMin: 0, unpaidMin: 0, breakMin: 0, issues: 0 };
+    e.days.push(d); e.workedMin += d.workedMin; e.paidMin += d.paidMin; e.unpaidMin += d.unpaidMin; e.breakMin += d.breakMin; e.issues += d.issues.length;
     m.set(d.teacherId, e);
   }
   return [...m.values()];
@@ -35,9 +35,9 @@ export function groupByPerson(punches: Punch[], tz: string): PersonHours[] {
 export function toCsv(people: PersonHours[], names: Map<string, string>, tz: string): string {
   const esc = (v: unknown) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
-  const rows = [["name", "date", "clock_in", "clock_out", "breaks", "break_minutes", "worked_minutes", "worked_hours", "issues"].join(",")];
+  const rows = [["name", "date", "clock_in", "clock_out", "scheduled_end", "breaks", "break_minutes", "clocked_minutes", "after_shift_end_minutes", "paid_minutes", "paid_hours", "issues"].join(",")];
   for (const p of people) for (const d of p.days) {
-    rows.push([names.get(p.teacherId) || p.teacherId, d.date, time(d.firstIn), time(d.lastOut), d.breaks, d.breakMin, d.workedMin, (d.workedMin / 60).toFixed(2), d.issues.join("; ")].map(esc).join(","));
+    rows.push([names.get(p.teacherId) || p.teacherId, d.date, time(d.firstIn), time(d.lastOut), d.scheduled ? d.scheduled.end : "", d.breaks, d.breakMin, d.workedMin, d.unpaidMin, d.paidMin, (d.paidMin / 60).toFixed(2), d.issues.join("; ")].map(esc).join(","));
   }
   return rows.join("\n") + "\n";
 }

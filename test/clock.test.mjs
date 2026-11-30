@@ -68,3 +68,33 @@ test("local dates respect the school time zone and month ranges are inclusive", 
   assert.equal(localDate("2026-11-11T03:30:00Z", TZ), "2026-11-10"); // 10:30 PM ET
   assert.deepEqual(monthsBetween("2026-11-20", "2027-01-03"), ["2026-11", "2026-12", "2027-01"]);
 });
+
+test("paid time stops at the scheduled end; early clock-in and breaks still count normally", async () => {
+  const { zonedTimeMs } = await import("../lib/clock.ts");
+  const tz = "America/New_York";
+  // 2026-12-01 in New York (EST, UTC-5). 7:45 in = 12:45Z. Scheduled 8:00-15:00.
+  const sched = () => ({ start: "08:00", end: "15:00" });
+  const p = (type, hhmm) => ({ id: type + hhmm, teacherId: "t", type, at: new Date(zonedTimeMs("2026-12-01", hhmm, tz)).toISOString(), source: "kiosk-qr" });
+  // Out 25 minutes late: clocked 7:45-15:25 = 460 min; paid 7:45-15:00 = 435.
+  let [d] = summarizeDays([p("in", "07:45"), p("out", "15:25")], tz, sched);
+  assert.equal(d.workedMin, 460); assert.equal(d.paidMin, 435); assert.equal(d.unpaidMin, 25);
+  assert.deepEqual(d.scheduled, { start: "08:00", end: "15:00" });
+  // A break that straddles the end: 7:45 in, break 14:50-15:05, out 15:20. Clocked 455-15 = 440; paid 7:45-14:50 = 425 only.
+  [d] = summarizeDays([p("in", "07:45"), p("break_start", "14:50"), p("break_end", "15:05"), p("out", "15:20")], tz, sched);
+  assert.equal(d.workedMin, 440); assert.equal(d.paidMin, 425); assert.equal(d.unpaidMin, 15);
+  // Out early: nothing capped.
+  [d] = summarizeDays([p("in", "08:00"), p("out", "14:30")], tz, sched);
+  assert.equal(d.paidMin, 390); assert.equal(d.unpaidMin, 0);
+  // No published shift: all clocked time is paid.
+  [d] = summarizeDays([p("in", "08:00"), p("out", "17:00")], tz, () => null);
+  assert.equal(d.paidMin, 540); assert.equal(d.unpaidMin, 0);
+  // Without a lookup at all, the old numbers are unchanged.
+  [d] = summarizeDays([p("in", "08:00"), p("out", "17:00")], tz);
+  assert.equal(d.paidMin, d.workedMin);
+});
+
+test("zonedTimeMs handles DST", async () => {
+  const { zonedTimeMs } = await import("../lib/clock.ts");
+  assert.equal(new Date(zonedTimeMs("2026-12-01", "15:00", "America/New_York")).toISOString(), "2026-12-01T20:00:00.000Z"); // EST
+  assert.equal(new Date(zonedTimeMs("2026-07-01", "15:00", "America/New_York")).toISOString(), "2026-07-01T19:00:00.000Z"); // EDT
+});

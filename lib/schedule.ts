@@ -88,6 +88,16 @@ export function scheduledShift(s: ScheduleState, teacherId: string, dateIso: str
   return { start, end, label: Core.formatRange(start, end), endLabel: Core.formatTime(end) };
 }
 
+/** A (teacherId, date) -> shift lookup for the hours math, built once per request. */
+export function scheduleLookup(s: ScheduleState): (teacherId: string, dateIso: string) => { start: string; end: string } | null {
+  const cache = new Map<string, { start: string; end: string } | null>();
+  return (teacherId, dateIso) => {
+    const k = `${teacherId}|${dateIso}`;
+    if (!cache.has(k)) { const sh = scheduledShift(s, teacherId, dateIso); cache.set(k, sh ? { start: sh.start, end: sh.end } : null); }
+    return cache.get(k)!;
+  };
+}
+
 /** What the login screen may show before anyone signs in. */
 export function publicStaff(s: ScheduleState) {
   const pos = new Map(s.positions.map((p) => [p.id, p.label]));

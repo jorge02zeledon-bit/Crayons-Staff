@@ -211,10 +211,10 @@ await shot("04-badges");
 await page.goto(base + "/admin/hours");
 await page.waitForSelector("table.hours");
 t = await text();
-check(t.includes("Maria Lopez") && /Hours worked/.test(t), "hours report lists Maria");
+check(t.includes("Maria Lopez") && /Paid hours/i.test(t) && /After shift end/i.test(t), "hours report lists Maria with paid-hours columns");
 await shot("05-hours");
 const csv = await page.evaluate(async () => (await fetch("/admin/hours.csv")).text());
-check(csv.startsWith("name,date,clock_in") && csv.includes("Maria Lopez"), "CSV downloads");
+check(csv.startsWith("name,date,clock_in,clock_out,scheduled_end") && csv.includes("paid_minutes") && csv.includes("Maria Lopez"), "CSV downloads with paid columns");
 // Add a manual punch and see it
 await page.selectOption("#px-who", "t_tom");
 await page.selectOption("#px-type", "in");
