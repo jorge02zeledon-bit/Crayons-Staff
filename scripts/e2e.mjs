@@ -117,7 +117,7 @@ await page.waitForSelector(".sgrid");
 await page.locator(".tab", { hasText: "Menu" }).click();
 await page.waitForSelector(".menu-card");
 t = await text();
-check(/1 waiting/.test(t), "admin menu shows one request waiting");
+check(/1 waiting/.test(t) && (await page.locator(".tabbar .tab", { hasText: "Time off" }).count()) === 1, "admin menu and tab bar show the request waiting");
 await page.goto(base + "/admin/timeoff");
 await page.waitForSelector(".timeoff-card");
 t = await text(".timeoff-card");

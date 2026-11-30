@@ -483,6 +483,8 @@ p.contact-link { color: var(--fg); }
 .tabbar-4 { grid-template-columns: repeat(4, 1fr); }
 .tabbar-5 { grid-template-columns: repeat(5, 1fr); }
 .tabbar-6 { grid-template-columns: repeat(6, 1fr); }
+.tabbar-7 { grid-template-columns: repeat(7, 1fr); }
+.tab-count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; margin-left: 4px; }
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 .tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); color: inherit; text-decoration: none; min-width: 0; }
 .tile strong { font-family: var(--font-display); font-size: 18px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }

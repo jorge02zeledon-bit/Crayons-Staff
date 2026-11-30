@@ -703,10 +703,10 @@
       ? [['dash', 'Dash', ICON.board], ['admin-week', 'Week', ICON.calendar], ['admin-board', 'Rooms', ICON.pin], ['admin-staff', 'Staff', ICON.people], ['admin-menu', 'Menu', ICON.menu]]
       : [['dash', 'Dash', ICON.board], ['me', 'My day', ICON.calendar]];
     var extra = admin ? '' : '<a class="tab" href="/badge">' + ICON.person + '<span>Badge</span></a><a class="tab" href="/timeoff">' + ICON.sun + '<span>Time off</span></a>';
-    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 1 : 3)) + '" aria-label="Sections"><span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>' + tabs.map(function (t) {
+    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 2 : 3)) + '" aria-label="Sections"><span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>' + tabs.map(function (t) {
       return '<a class="tab' + (active === t[0] ? ' is-active' : '') + '" href="#' + t[0] + '" data-action="nav" data-route="' + t[0] + '"' + (active === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></a>';
     }).join('');
-    html += extra + (admin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Hours</span></a>');
+    html += extra + (admin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a><a class="tab" href="/admin/timeoff">' + ICON.sun + '<span>Time off' + (boot.pendingTimeOff ? ' <span class="tab-count">' + boot.pendingTimeOff + '</span>' : '') + '</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Hours</span></a>');
     html += '<button type="button" class="tab tab-logout" data-action="logout">' + ICON.logout + '<span>Log out</span></button>';
     return html + '</nav>';
   }
@@ -987,9 +987,6 @@
       '<label class="check"><input type="checkbox" data-change="show-pins"' + (state.settings.showDemoPins ? ' checked' : '') + '> Show demo PINs on the login screen</label>' +
       '<button class="btn btn-outline" type="button" data-action="reset-demo">Reset demo data</button>' +
       '<p class="hint">Restores the sample week and staff. Everything you changed is removed.</p></div>';
-    html += '<div class="card menu-card section"><h2>Time off</h2>' +
-      '<a class="btn ' + (boot.pendingTimeOff ? 'btn-primary' : 'btn-outline') + '" href="/admin/timeoff">' + ICON.sun + 'Time-off requests' + (boot.pendingTimeOff ? ' <span class="badge">' + boot.pendingTimeOff + ' waiting</span>' : '') + '</a>' +
-      '<p class="hint">Teachers ask from their Time off tab. Approve or deny here; the shift editor warns when someone has approved time off that day.</p></div>';
     html += '<div class="card menu-card section"><h2>Staff & rooms</h2>' +
       '<a class="btn btn-outline" href="#admin-staff" data-action="nav" data-route="admin-staff">' + ICON.people + 'Staff list</a>' +
       '<button class="btn btn-outline" type="button" data-action="go-rooms">' + ICON.pin + 'Rooms & classrooms</button>' +
@@ -998,6 +995,7 @@
       '<p class="hint">Rooms appear on every shift and on each teacher\u2019s card. Add one for each classroom, then set each person\u2019s usual room on the staff list.</p></div>';
     html += '<div class="card menu-card section"><h2>Break clock</h2>' +
       '<a class="btn btn-outline" href="/admin/hours">' + ICON.clock + 'Hours worked</a>' +
+      '<a class="btn ' + (boot.pendingTimeOff ? 'btn-primary' : 'btn-outline') + '" href="/admin/timeoff">' + ICON.sun + 'Time-off requests' + (boot.pendingTimeOff ? ' <span class="badge">' + boot.pendingTimeOff + ' waiting</span>' : '') + '</a>' +
       '<a class="btn btn-outline" href="/admin/badges">' + ICON.people + 'Badges and QR codes</a>' +
       '<a class="btn btn-outline" href="/badge">' + ICON.person + 'My own badge</a>' +
       '<a class="btn btn-outline" href="/kiosk">' + ICON.board + 'Open the kiosk on this device</a>' +
