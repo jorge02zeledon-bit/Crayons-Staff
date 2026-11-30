@@ -19,6 +19,33 @@ export function fmtWhen(r: { from: string; to: string; leaveAt?: string; returnA
   if (r.returnAt) parts.push(`returning at ${fmtTime(r.returnAt)}`);
   return parts.length ? parts.join(", ") : r.from === r.to ? "all day" : "all days";
 }
+/** Red / yellow / green for a request. Yellow while the office is reviewing, green approved, red denied. */
+export function TrafficLight({ status, size = "sm" }: { status: Status; size?: "sm" | "lg" }) {
+  const lit = status === "pending" ? "yellow" : status === "approved" ? "green" : status === "denied" ? "red" : "none";
+  return (
+    <span className={`tlight tlight-${size}`} aria-hidden="true">
+      <span className={`lamp red${lit === "red" ? " on" : ""}`} />
+      <span className={`lamp yellow${lit === "yellow" ? " on" : ""}`} />
+      <span className={`lamp green${lit === "green" ? " on" : ""}`} />
+    </span>
+  );
+}
+const STAGE: Record<Status, { title: string; detail: string }> = {
+  pending: { title: "Being reviewed", detail: "Your request reached the office and is waiting for a decision. You will get a notification when it is decided." },
+  approved: { title: "Approved", detail: "You are cleared for these dates. If a shift still shows on your schedule for them, ask the office." },
+  denied: { title: "Not approved", detail: "The office could not approve this one. See the reply below, or talk to the office." },
+  cancelled: { title: "Cancelled", detail: "You withdrew this request." },
+};
+/** Sent → Reviewed → Decided, with the current step marked. */
+function Steps({ status }: { status: Status }) {
+  const step = status === "pending" ? 1 : 2;
+  const items = ["Sent", "Office reviewing", status === "approved" ? "Approved" : status === "denied" ? "Denied" : status === "cancelled" ? "Cancelled" : "Decision"];
+  return (
+    <ol className="steps" aria-label="Request progress">
+      {items.map((label, i) => <li key={label} className={i < step ? "done" : i === step ? `now is-${status}` : ""}>{label}</li>)}
+    </ol>
+  );
+}
 function days(from: string, to: string) { return Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000) + 1; }
 function todayISO() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function daysUntil(iso: string) { return days(todayISO(), iso) - 1; }
@@ -30,7 +57,6 @@ export function TimeOff({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
   const [from, setFrom] = useState(todayISO());
   const [to, setTo] = useState(todayISO());
-  const [filter, setFilter] = useState<"all" | "pending" | "approved" | "denied">("all");
   const [showForm, setShowForm] = useState(false);
 
   const load = useCallback(async () => {
@@ -55,8 +81,7 @@ export function TimeOff({ name }: { name: string }) {
     if (!r.ok) { setMsg({ kind: "warn", text: j.error || "Could not send that." }); return; }
     form.reset();
     setFrom(todayISO()); setTo(todayISO());
-    setMsg({ kind: "ok", text: "Sent. The office will see it and your answer will show here under Pending until it is decided." });
-    setFilter("all");
+    setMsg({ kind: "ok", text: "Sent. The light stays yellow while the office reviews it, then turns green or red." });
     load();
   }
   async function cancel(r: Req) {
@@ -65,26 +90,32 @@ export function TimeOff({ name }: { name: string }) {
     if (res.ok) load(); else setMsg({ kind: "warn", text: "Could not cancel that." });
   }
 
-  const counts = useMemo(() => {
-    const c = { pending: 0, approved: 0, denied: 0 };
-    (list || []).forEach((r) => { if (r.status in c) c[r.status as keyof typeof c]++; });
-    return c;
+  // The request to headline: the first pending one, else the most recent decision.
+  const headline = useMemo(() => {
+    const l = list || [];
+    return l.find((r) => r.status === "pending") || l.filter((r) => r.status !== "cancelled").sort((a, b) => (b.decidedAt || b.createdAt).localeCompare(a.decidedAt || a.createdAt))[0] || null;
   }, [list]);
-  const shown = (list || []).filter((r) => filter === "all" ? r.status !== "cancelled" : r.status === filter);
+  const shown = (list || []).filter((r) => r.status !== "cancelled");
   const shortNotice = from && to >= from && daysUntil(from) < 14;
 
   return (
     <div className="stack" style={{ marginTop: 12 }}>
       <p className="muted">{name}</p>
 
-      {/* Status at a glance; tap one to see just those. */}
-      <div className="status-bar" role="tablist" aria-label="Request status">
-        {([["pending", "Pending"], ["approved", "Approved"], ["denied", "Denied"]] as const).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={filter === k} className={`status-tile is-${k}${filter === k ? " is-on" : ""}`} onClick={() => setFilter(filter === k ? "all" : k)}>
-            <strong>{list === null ? "…" : counts[k]}</strong><span>{label}</span>
-          </button>
-        ))}
-      </div>
+      {/* Where the latest request stands: a traffic light and the step it is on. */}
+      {list === null ? <p className="muted">Loading…</p> : headline ? (
+        <section className={`card status-card is-${headline.status}`} aria-live="polite">
+          <TrafficLight status={headline.status} size="lg" />
+          <div className="status-text">
+            <p className="kicker">Your latest request</p>
+            <h2>{STAGE[headline.status].title}</h2>
+            <p className="status-when"><strong>{fmtRange(headline.from, headline.to)}</strong> <span className="muted">· {fmtWhen(headline)}</span></p>
+            <Steps status={headline.status} />
+            <p className="muted">{STAGE[headline.status].detail}</p>
+            {headline.reply ? <blockquote className="note"><span className="note-label">From the office</span>{headline.reply}</blockquote> : null}
+          </div>
+        </section>
+      ) : null}
 
       {!showForm ? <button className="btn btn-primary btn-block" type="button" onClick={() => setShowForm(true)}>Ask for time off</button> : null}
       {showForm ? (
@@ -116,11 +147,12 @@ export function TimeOff({ name }: { name: string }) {
       ) : msg ? <div className={`notice ${msg.kind}`} role="status">{msg.text}</div> : null}
 
       <section>
-        <p className="kicker">{filter === "all" ? "My requests" : STATUS[filter] + " requests"}</p>
+        <p className="kicker">My requests</p>
         {list === null ? <p className="muted">Loading…</p> : shown.length ? (
           <ul className="punch-list timeoff-list">
             {shown.map((r) => (
               <li key={r.id} className={`is-${r.status}`}>
+                <TrafficLight status={r.status} />
                 <span><strong>{fmtRange(r.from, r.to)}</strong> <span className="muted">· {fmtWhen(r)}</span><br />
                   <span className="muted">{KINDS.find((k) => k[0] === r.kind)?.[1]} · {r.note}</span>
                   {r.reply ? <><br /><span className="muted">Office: {r.reply}</span></> : null}</span>
@@ -129,7 +161,7 @@ export function TimeOff({ name }: { name: string }) {
               </li>
             ))}
           </ul>
-        ) : <p className="muted">{filter === "all" ? "No requests yet." : `No ${STATUS[filter].toLowerCase()} requests.`}</p>}
+        ) : <p className="muted">No requests yet.</p>}
       </section>
       <p className="hint">Approved time off is visible to the office when they build the schedule. If a shift is still on your schedule for those days, ask the office.</p>
       <footer className="logout-foot">

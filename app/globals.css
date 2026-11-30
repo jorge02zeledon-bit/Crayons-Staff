@@ -78,14 +78,35 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .timeoff-card .to-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .timeoff-card .to-range { font-family: var(--font-display); font-weight: 800; font-size: 20px; margin-top: 4px; }
 
-.status-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.status-tile { display: grid; gap: 2px; padding: 12px 10px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); text-align: center; cursor: pointer; font: inherit; color: var(--fg); }
-.status-tile strong { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.1; }
-.status-tile span { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-muted); }
-.status-tile.is-pending.is-on { border-color: var(--draft); background: var(--draft-soft); }
-.status-tile.is-approved strong { color: var(--ok); }
-.status-tile.is-approved.is-on { border-color: var(--ok); background: var(--ok-soft); }
-.status-tile.is-denied strong { color: var(--warn); }
-.status-tile.is-denied.is-on { border-color: var(--warn); background: var(--warn-soft); }
 .timeoff-list li.is-pending { border-left: 4px solid var(--draft); }
 .sig-input { font-family: "Segoe Script", "Bradley Hand", "Snell Roundhand", cursive; font-size: 20px; }
+
+/* Traffic light: where a time-off request stands */
+.tlight { display: inline-flex; gap: 6px; padding: 6px; border-radius: 999px; background: #1e1b3a; flex: none; align-self: center; }
+.tlight-lg { flex-direction: column; gap: 8px; padding: 10px; border-radius: 22px; width: 50px; align-self: flex-start; }
+.tlight .lamp { width: 14px; height: 14px; border-radius: 50%; background: #3a3760; opacity: 0.55; }
+.tlight-lg .lamp { width: 30px; height: 30px; }
+.tlight .lamp.on { opacity: 1; }
+.tlight .lamp.red.on { background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+.tlight .lamp.yellow.on { background: #f5b301; box-shadow: 0 0 10px #f5b301; }
+.tlight .lamp.green.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+.card.status-card { display: flex; flex-direction: row; gap: 16px; padding: 18px; align-items: flex-start; }
+.status-card .status-text { flex: 1; min-width: 0; }
+.status-card h2 { font-size: 24px; margin: 2px 0 4px; }
+.status-card.is-pending { box-shadow: inset 5px 0 0 #f5b301, var(--shadow-sm); }
+.status-card.is-approved { box-shadow: inset 5px 0 0 #22c55e, var(--shadow-sm); }
+.status-card.is-denied { box-shadow: inset 5px 0 0 #ef4444, var(--shadow-sm); }
+.status-when { margin: 0 0 8px; }
+.steps { display: flex; gap: 0; list-style: none; padding: 0; margin: 6px 0 10px; counter-reset: step; flex-wrap: wrap; }
+.steps li { position: relative; padding: 4px 10px 4px 26px; font-size: 13px; font-weight: 600; color: var(--fg-muted); }
+.steps li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: 3px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); font-size: 11px; display: grid; place-items: center; background: var(--surface); }
+.steps li.done { color: var(--fg); }
+.steps li.done::before { content: "✓"; background: var(--ok); border-color: var(--ok); color: #fff; }
+.steps li.now { color: var(--fg); }
+.steps li.now.is-pending::before { background: #f5b301; border-color: #f5b301; color: #1e1b3a; }
+.steps li.now.is-approved::before { content: "✓"; background: #22c55e; border-color: #22c55e; color: #fff; }
+.steps li.now.is-denied::before { content: "✕"; background: #ef4444; border-color: #ef4444; color: #fff; }
+.timeoff-list li { gap: 12px; }
+.timeoff-list .badge { white-space: nowrap; }
+.timeoff-list .t { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.timeoff-list li > span:first-of-type { flex: 1; }
