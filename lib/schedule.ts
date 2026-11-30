@@ -74,6 +74,20 @@ export function findByBadge(s: ScheduleState, code: string): Teacher | undefined
   return s.teachers.find((t) => (t.badgeCode || "").toUpperCase() === c && t.active !== false);
 }
 
+/**
+ * The published shift(s) this person has on a given day, collapsed to one range.
+ * Used by the kiosk for the clock-out notice: paid time ends when the schedule says.
+ */
+export function scheduledShift(s: ScheduleState, teacherId: string, dateIso: string): { start: string; end: string; label: string; endLabel: string } | null {
+  const mine = s.assignments
+    .map((a) => Core.teacherView(a) as { teacherId?: string; date?: string; start?: string; end?: string } | null)
+    .filter((v): v is { teacherId: string; date: string; start: string; end: string } => !!v && v.teacherId === teacherId && v.date === dateIso && !!v.start && !!v.end);
+  if (!mine.length) return null;
+  const start = mine.map((v) => v.start).sort()[0];
+  const end = mine.map((v) => v.end).sort().slice(-1)[0];
+  return { start, end, label: Core.formatRange(start, end), endLabel: Core.formatTime(end) };
+}
+
 /** What the login screen may show before anyone signs in. */
 export function publicStaff(s: ScheduleState) {
   const pos = new Map(s.positions.map((p) => [p.id, p.label]));

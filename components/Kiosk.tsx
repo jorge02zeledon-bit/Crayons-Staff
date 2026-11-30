@@ -37,7 +37,7 @@ function speak(text: string) {
 export function Kiosk({ schoolName }: { schoolName: string }) {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [source, setSource] = useState<"kiosk-qr" | "kiosk-card" | "kiosk-tap">("kiosk-tap");
-  const [done, setDone] = useState<{ name: string; what: string; at: string; say: string } | null>(null);
+  const [done, setDone] = useState<{ name: string; what: string; at: string; say: string; notice: string | null } | null>(null);
   const [voice, setVoice] = useState(true);
   const voiceRef = useRef(true);
   const [error, setError] = useState("");
@@ -73,11 +73,12 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
     const j = await r.json();
     if (!r.ok) { setError(j.error || "That did not go through. Scan again."); setLookup(null); return; }
     const say = pickPhrase(type, j.teacher.name, hourIn(j.tz));
-    setDone({ name: j.teacher.name, what: PAST[type], at: fmt(new Date().toISOString(), j.tz), say });
-    if (voiceRef.current) speak(say);
+    const notice: string | null = typeof j.notice === "string" && j.notice ? j.notice : null;
+    setDone({ name: j.teacher.name, what: PAST[type], at: fmt(new Date().toISOString(), j.tz), say, notice });
+    if (voiceRef.current) speak(notice ? `${say} ${notice}` : say);
     setLookup(null);
     lastCodeRef.current = { code: "", at: 0 };
-    setTimeout(() => setDone((d) => (d && d.name === j.teacher.name ? null : d)), 8000);
+    setTimeout(() => setDone((d) => (d && d.name === j.teacher.name ? null : d)), notice ? 12000 : 8000);
   }
 
   // Voice on or off is remembered per tablet. Browsers load voices lazily; ask early.
@@ -186,6 +187,7 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
           <div className="say">{done.say}</div>
           <div className="big">{done.name} {done.what}</div>
           <div className="muted">{done.at}</div>
+          {done.notice ? <div className="kiosk-notice">{done.notice}</div> : null}
         </section>
       ) : (
         <div className="scanner" style={{ marginTop: 16 }}>
