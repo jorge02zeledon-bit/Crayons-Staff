@@ -115,6 +115,21 @@ const reloaded = await page.evaluate(() => window.__staffSchedule.getState().ass
 check(reloaded === afterCount, "shift persisted on the server after reload (got " + reloaded + ")");
 await shot("03-admin-week");
 
+console.log("[Admin: add a classroom from the menu]");
+await page.locator(".tab", { hasText: "Menu" }).click();
+await page.waitForSelector(".menu-card");
+await page.locator("button", { hasText: "Add a classroom" }).click();
+await page.waitForSelector("#location-form");
+await page.fill("#l-name", "Room 204");
+await page.locator("#location-form label.seg-el").click();
+await page.fill("#l-detail", "Upstairs, second door");
+await page.locator("#location-form button[type=submit]").click();
+await page.waitForTimeout(600);
+check((await text("#rooms")).includes("Room 204"), "new classroom listed under rooms");
+await page.reload();
+await page.waitForSelector("#rooms");
+check((await text("#rooms")).includes("Room 204") && (await text("#rooms")).includes("Upstairs"), "classroom persisted on the server");
+
 console.log("[Admin: remove a person who left]");
 await page.locator(".tab", { hasText: "Staff" }).click();
 await page.waitForSelector(".staff-list");

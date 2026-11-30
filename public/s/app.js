@@ -827,7 +827,8 @@
 
   // ---------------------------------------------------------------- admin: staff
   function viewAdminStaff() {
-    var html = adminTop('Staff & rooms', '<button class="btn btn-sm btn-primary" type="button" data-action="new-teacher">' + ICON.plus + 'Add person</button>');
+    var html = adminTop('Staff & rooms', '<button class="btn btn-sm btn-outline" type="button" data-action="new-location">' + ICON.plus + 'Add a room</button><button class="btn btn-sm btn-primary" type="button" data-action="new-teacher">' + ICON.plus + 'Add person</button>');
+    html += '<p class="section-sub section" style="margin-top:10px"><a href="#rooms" data-action="go-rooms">Jump to rooms &amp; classrooms \u2193</a></p>';
     html += '<p class="section-sub section" style="margin-top:14px">Set each person’s usual area and position. Every shift is compared against it, and anything outside their usual area is labeled “Covering…” on their schedule.</p>';
     html += '<div class="staff-list section">' + state.teachers.map(function (t) {
       return '<div class="staff-row' + (t.active === false ? ' is-inactive' : '') + '">' + avatar(t) +
@@ -838,7 +839,7 @@
         (session && session.teacherId === t.id ? '' : '<button class="btn btn-sm btn-danger" type="button" data-action="delete-teacher" data-id="' + esc(t.id) + '" aria-label="Remove ' + esc(t.name) + '">Remove</button>') + '</div></div>';
     }).join('') + '</div>';
     var areaName = { preschool: 'Preschool', elementary: 'Elementary', shared: 'Shared' };
-    html += '<section class="section"><div class="section-head"><h2 class="eyebrow">Rooms & locations</h2><button class="btn btn-sm btn-outline" type="button" data-action="new-location">' + ICON.plus + 'Add a room</button></div>' +
+    html += '<section class="section" id="rooms"><div class="section-head"><h2 class="eyebrow">Rooms & classrooms</h2><button class="btn btn-sm btn-outline" type="button" data-action="new-location">' + ICON.plus + 'Add a room</button></div>' +
       '<p class="section-sub" style="margin-bottom:10px">Names and directions appear exactly like this on every teacher\u2019s card.</p>' +
       '<div class="staff-list">' + state.locations.map(function (l) {
         return '<div class="staff-row"><span class="avatar ' + (l.area === 'preschool' ? 'pre' : l.area === 'elementary' ? 'el' : '') + '" aria-hidden="true">' + ICON.pin + '</span>' +
@@ -914,6 +915,11 @@
       '<label class="check"><input type="checkbox" data-change="show-pins"' + (state.settings.showDemoPins ? ' checked' : '') + '> Show demo PINs on the login screen</label>' +
       '<button class="btn btn-outline" type="button" data-action="reset-demo">Reset demo data</button>' +
       '<p class="hint">Restores the sample week and staff. Everything you changed is removed.</p></div>';
+    html += '<div class="card menu-card section"><h2>Staff & rooms</h2>' +
+      '<a class="btn btn-outline" href="#admin-staff" data-action="nav" data-route="admin-staff">' + ICON.people + 'Staff list</a>' +
+      '<button class="btn btn-outline" type="button" data-action="go-rooms">' + ICON.pin + 'Rooms & classrooms</button>' +
+      '<button class="btn btn-outline" type="button" data-action="new-location-from-menu">' + ICON.plus + 'Add a classroom</button>' +
+      '<p class="hint">Rooms appear on every shift and on each teacher\u2019s card. Add one for each classroom, then set each person\u2019s usual room on the staff list.</p></div>';
     html += '<div class="card menu-card section"><h2>Break clock</h2>' +
       '<a class="btn btn-outline" href="/admin/hours">' + ICON.clock + 'Hours worked</a>' +
       '<a class="btn btn-outline" href="/admin/badges">' + ICON.people + 'Badges and QR codes</a>' +
@@ -1382,6 +1388,8 @@
       }
       case 'new-teacher': openTeacherEditor(null); break;
       case 'new-location': openLocationEditor(null); break;
+      case 'go-rooms': e.preventDefault(); ui.sheet = null; ui.dialog = null; go('admin-staff'); setTimeout(function () { var r = document.getElementById('rooms'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); break;
+      case 'new-location-from-menu': ui.sheet = null; ui.dialog = null; go('admin-staff'); openLocationEditor(null); break;
       case 'edit-location': openLocationEditor(L()[el.getAttribute('data-id')]); break;
       case 'delete-location': deleteLocation(el.getAttribute('data-id')); break;
       case 'edit-teacher': openTeacherEditor(T()[el.getAttribute('data-id')]); break;
