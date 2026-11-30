@@ -20,7 +20,7 @@ export async function GET() {
   const ws = weekStart(localDate(now.toISOString(), SCHOOL_TZ));
   const recent = (await recentPunchesFor(session.teacherId, now)).filter((p) => localDate(p.at, SCHOOL_TZ) >= ws);
   const weekDays = summarizeDays(recent, SCHOOL_TZ, scheduleLookup(s));
-  const weekWorkedMin = weekDays.reduce((n, d) => n + d.paidMin, 0); // paid time: breaks and anything after the scheduled end taken off
+  const weekWorkedMin = weekDays.reduce((n, d) => n + d.paidMin, 0); // paid time: breaks and anything outside the scheduled shift taken off
   const weekUnpaidMin = weekDays.reduce((n, d) => n + d.unpaidMin, 0);
   // Today's published shift, so the page can state when paid time ends.
   const shift = scheduledShift(s, session.teacherId, localDate(now.toISOString(), SCHOOL_TZ));

@@ -211,10 +211,10 @@ await shot("04-badges");
 await page.goto(base + "/admin/hours");
 await page.waitForSelector("table.hours");
 t = await text();
-check(t.includes("Maria Lopez") && /Paid hours/i.test(t) && /After shift end/i.test(t), "hours report lists Maria with paid-hours columns");
+check(t.includes("Maria Lopez") && /Paid hours/i.test(t) && /Outside shift/i.test(t), "hours report lists Maria with paid-hours columns");
 await shot("05-hours");
 const csv = await page.evaluate(async () => (await fetch("/admin/hours.csv")).text());
-check(csv.startsWith("name,date,clock_in,clock_out,scheduled_end") && csv.includes("paid_minutes") && csv.includes("Maria Lopez"), "CSV downloads with paid columns");
+check(csv.startsWith("name,date,clock_in,clock_out,scheduled_start,scheduled_end") && csv.includes("paid_minutes") && csv.includes("Maria Lopez"), "CSV downloads with paid columns");
 // Add a manual punch and see it
 await page.selectOption("#px-who", "t_tom");
 await page.selectOption("#px-type", "in");
@@ -256,6 +256,14 @@ await page.locator(".kiosk-actions button", { hasText: "Clock in" }).click();
 await page.waitForSelector(".kiosk-done");
 t = await text(".kiosk-done");
 check(/Maria Lopez clocked in/.test(t), "kiosk clocked Maria in");
+{
+  await page0.goto(base + "/schedule/"); await page0.waitForFunction(() => window.__staffSchedule && window.__staffSchedule.getState());
+  const nowMin = await page0.evaluate(() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); });
+  const shiftStart = await page0.evaluate(() => { const st = window.__staffSchedule.getState(); const today = new Date(); const iso = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0"); const mine = st.assignments.filter((a) => a.published && a.published.teacherId === "t_maria" && a.published.date === iso).map((a) => a.published.start).sort(); return mine[0] || null; });
+  const late = shiftStart ? nowMin >= Number(shiftStart.slice(0, 2)) * 60 + Number(shiftStart.slice(3, 5)) + 1 : false;
+  if (late) check(/Your shift is scheduled .+ Clocked in at/.test(t) && !/Paid time/.test(t), "late clock-in states the schedule, no pay wording");
+  else check(!/Your shift is scheduled/.test(t), "on-time or early clock-in gets no notice");
+}
 const sayLine = await text(".kiosk-done .say");
 check(/Maria/.test(sayLine) && !/_/.test(sayLine), "kiosk greets Maria by name: " + sayLine);
 check((await text(".kiosk .topbar")).includes("Voice"), "kiosk has a voice toggle");

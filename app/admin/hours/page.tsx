@@ -53,11 +53,11 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
         {presets.map(([label, f, t]) => <a key={label} className="btn btn-sm btn-outline" href={`/admin/hours?from=${f}&to=${t}${sp.who ? `&who=${sp.who}` : ""}`}>{label}</a>)}
       </div>
 
-      <p className="notice" style={{ marginTop: 14 }}><strong>Paid hours</strong> = clocked time minus breaks, and minus anything after the published end of that day's shift. Clocking in early counts in full. On days with no published shift, all clocked time is paid.</p>
+      <p className="notice" style={{ marginTop: 14 }}><strong>Paid hours</strong> = clocked time minus breaks, counted only between the published start and end of that day's shift. Time clocked before the start or after the end is listed separately and not paid. On days with no published shift, all clocked time is paid.</p>
       <section style={{ marginTop: 20 }}>
         <p className="kicker">Totals {from} to {to}</p>
         <div className="table-wrap"><table className="hours">
-          <thead><tr><th>Name</th><th className="num">Days</th><th className="num">Breaks</th><th className="num">Break time</th><th className="num">After shift end</th><th className="num">Paid hours</th><th className="num">Decimal</th><th>Needs a look</th></tr></thead>
+          <thead><tr><th>Name</th><th className="num">Days</th><th className="num">Breaks</th><th className="num">Break time</th><th className="num">Outside shift</th><th className="num">Paid hours</th><th className="num">Decimal</th><th>Needs a look</th></tr></thead>
           <tbody>
             {people.map((p) => (
               <tr key={p.teacherId}>
@@ -80,7 +80,7 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
       <section style={{ marginTop: 24 }}>
         <p className="kicker">Day by day</p>
         <div className="table-wrap"><table className="hours">
-          <thead><tr><th>Date</th><th>Name</th><th>In</th><th>Out</th><th className="num">Shift ends</th><th className="num">Break</th><th className="num">Clocked</th><th className="num">Paid</th><th>Punches</th></tr></thead>
+          <thead><tr><th>Date</th><th>Name</th><th>In</th><th>Out</th><th className="num">Shift</th><th className="num">Break</th><th className="num">Clocked</th><th className="num">Paid</th><th>Punches</th></tr></thead>
           <tbody>
             {people.flatMap((p) => p.days.map((d) => (
               <tr key={p.teacherId + d.date}>
@@ -88,9 +88,9 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
                 <td>{names.get(p.teacherId) || p.teacherId}</td>
                 <td className="num">{d.firstIn ? localTime(d.firstIn, SCHOOL_TZ) : ""}</td>
                 <td className="num">{d.lastOut ? localTime(d.lastOut, SCHOOL_TZ) : d.open ? <span className="issue">still open</span> : ""}</td>
-                <td className="num">{d.scheduled ? Core.formatTime(d.scheduled.end) : <span className="muted">no shift</span>}</td>
+                <td className="num">{d.scheduled ? Core.formatRange(d.scheduled.start, d.scheduled.end) : <span className="muted">no shift</span>}</td>
                 <td className="num">{formatMinutes(d.breakMin)}</td>
-                <td className="num">{formatMinutes(d.workedMin)}{d.unpaidMin ? <span className="issue"> (+{formatMinutes(d.unpaidMin)} after end)</span> : null}</td>
+                <td className="num">{formatMinutes(d.workedMin)}{d.unpaidMin ? <span className="issue"> (+{formatMinutes(d.unpaidMin)} outside shift)</span> : null}</td>
                 <td className="num"><strong>{formatMinutes(d.paidMin)}</strong></td>
                 <td>
                   {d.punches.map((x) => <span key={x.id} style={{ display: "inline-block", marginRight: 8 }}>{PUNCH_LABEL[x.type]} {localTime(x.at, SCHOOL_TZ)}{x.source === "admin" ? " (added by office)" : ""}</span>)}

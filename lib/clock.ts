@@ -67,8 +67,8 @@ export type DaySummary = {
   firstIn: string | null;    // ISO
   lastOut: string | null;    // ISO
   workedMin: number;         // shift time minus breaks (closed shifts only)
-  paidMin: number;           // workedMin with everything after the scheduled end taken off
-  unpaidMin: number;         // workedMin - paidMin: time clocked after the scheduled end
+  paidMin: number;           // workedMin clipped to the scheduled shift (nothing before its start or after its end)
+  unpaidMin: number;         // workedMin - paidMin: time clocked outside the scheduled shift
   scheduled: { start: string; end: string } | null; // the published shift that day (HH:MM, local), if any
   breakMin: number;
   breaks: number;
@@ -111,13 +111,14 @@ export function summarizeDays(punches: Punch[], tz: string, schedule?: ScheduleL
     const [teacherId, date] = k.split("|");
     const sched = schedule ? schedule(teacherId, date) : null;
     const s: DaySummary = { teacherId, date, firstIn: null, lastOut: null, workedMin: 0, paidMin: 0, unpaidMin: 0, scheduled: sched, breakMin: 0, breaks: 0, punches: list, issues: [], open: false };
-    // Paid time ends at the scheduled end of the shift; early clock-ins count in full.
+    // Paid time runs only inside the scheduled shift: nothing before its start, nothing after its end.
+    const startMs = sched ? zonedTimeMs(date, sched.start, tz) : -Infinity;
     const capMs = sched ? zonedTimeMs(date, sched.end, tz) : Infinity;
     let state: ClockState = "off"; let shiftStart: string | null = null; let breakStart: string | null = null; let shiftBreakMin = 0;
     let workFrom: string | null = null; // start of the current stretch of working time (shift start or last break end)
     const addStretch = (from: string, to: string) => {
       const a = new Date(from).getTime(), b = new Date(to).getTime();
-      const paid = Math.max(0, Math.min(b, capMs) - a);
+      const paid = Math.max(0, Math.min(b, capMs) - Math.max(a, startMs));
       s.paidMin += Math.round(paid / 60000);
     };
     for (const p of list) {

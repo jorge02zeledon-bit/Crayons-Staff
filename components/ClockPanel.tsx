@@ -61,8 +61,8 @@ export function ClockPanel() {
       </section>
       <section>
         <p className="kicker">This week</p>
-        <p><strong>{hours(status.weekWorkedMin || 0)}</strong> <span className="muted">paid so far. Breaks and time after the scheduled end of a shift are not counted.</span></p>
-        {status.weekUnpaidMin ? <p className="muted">{hours(status.weekUnpaidMin)} clocked after a scheduled end this week is not paid time.</p> : null}
+        <p><strong>{hours(status.weekWorkedMin || 0)}</strong> <span className="muted">paid so far. Breaks and time outside the scheduled shift are not counted.</span></p>
+        {status.weekUnpaidMin ? <p className="muted">{hours(status.weekUnpaidMin)} clocked outside scheduled shift times this week is not paid time.</p> : null}
       </section>
       <p className="hint">Forgot to scan? The office can add the punch for you.</p>
       <footer className="logout-foot">

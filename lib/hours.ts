@@ -35,9 +35,9 @@ export function groupByPerson(punches: Punch[], tz: string, schedule?: ScheduleL
 export function toCsv(people: PersonHours[], names: Map<string, string>, tz: string): string {
   const esc = (v: unknown) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
-  const rows = [["name", "date", "clock_in", "clock_out", "scheduled_end", "breaks", "break_minutes", "clocked_minutes", "after_shift_end_minutes", "paid_minutes", "paid_hours", "issues"].join(",")];
+  const rows = [["name", "date", "clock_in", "clock_out", "scheduled_start", "scheduled_end", "breaks", "break_minutes", "clocked_minutes", "outside_shift_minutes", "paid_minutes", "paid_hours", "issues"].join(",")];
   for (const p of people) for (const d of p.days) {
-    rows.push([names.get(p.teacherId) || p.teacherId, d.date, time(d.firstIn), time(d.lastOut), d.scheduled ? d.scheduled.end : "", d.breaks, d.breakMin, d.workedMin, d.unpaidMin, d.paidMin, (d.paidMin / 60).toFixed(2), d.issues.join("; ")].map(esc).join(","));
+    rows.push([names.get(p.teacherId) || p.teacherId, d.date, time(d.firstIn), time(d.lastOut), d.scheduled ? d.scheduled.start : "", d.scheduled ? d.scheduled.end : "", d.breaks, d.breakMin, d.workedMin, d.unpaidMin, d.paidMin, (d.paidMin / 60).toFixed(2), d.issues.join("; ")].map(esc).join(","));
   }
   return rows.join("\n") + "\n";
 }

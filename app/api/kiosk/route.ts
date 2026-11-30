@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { kioskUnlocked } from "@/lib/session";
-import { allowedActions, localDate, newPunchId, type Punch, type PunchType } from "@/lib/clock";
+import { allowedActions, localDate, localTime, newPunchId, zonedTimeMs, type Punch, type PunchType } from "@/lib/clock";
 import { addPunch, SCHOOL_TZ, statusOf } from "@/lib/clock-store";
 import { findByBadge, loadState, scheduledShift } from "@/lib/schedule";
 
@@ -34,11 +34,14 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   await addPunch({ id: newPunchId(), teacherId: t.id, type, at: now, source });
   const after = await statusOf(t.id);
-  // On clock-out only: a factual line about the schedule. Paid time ends when the shift ends.
+  // A factual line about the schedule: always on clock-out, and on clock-in only when it is after the scheduled start.
   let notice: string | null = null;
-  if (type === "out") {
+  if (type === "out" || type === "in") {
     const shift = scheduledShift(s, t.id, localDate(now, SCHOOL_TZ));
-    if (shift) notice = `Your shift is scheduled ${shift.label}. Paid time stops at ${shift.endLabel}.`;
+    if (shift && type === "out") notice = `Your shift is scheduled ${shift.label}. Paid time stops at ${shift.endLabel}.`;
+    if (shift && type === "in" && new Date(now).getTime() >= zonedTimeMs(localDate(now, SCHOOL_TZ), shift.start, SCHOOL_TZ) + 60000) {
+      notice = `Your shift is scheduled ${shift.label}. Clocked in at ${localTime(now, SCHOOL_TZ)}.`;
+    }
   }
   return NextResponse.json({ ok: true, teacher: { id: t.id, name: t.name }, tz: SCHOOL_TZ, ...after, allowed: allowedActions(after.state), notice });
 }

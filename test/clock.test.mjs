@@ -69,19 +69,22 @@ test("local dates respect the school time zone and month ranges are inclusive", 
   assert.deepEqual(monthsBetween("2026-11-20", "2027-01-03"), ["2026-11", "2026-12", "2027-01"]);
 });
 
-test("paid time stops at the scheduled end; early clock-in and breaks still count normally", async () => {
+test("paid time runs only inside the scheduled shift; breaks still come off", async () => {
   const { zonedTimeMs } = await import("../lib/clock.ts");
   const tz = "America/New_York";
   // 2026-12-01 in New York (EST, UTC-5). 7:45 in = 12:45Z. Scheduled 8:00-15:00.
   const sched = () => ({ start: "08:00", end: "15:00" });
   const p = (type, hhmm) => ({ id: type + hhmm, teacherId: "t", type, at: new Date(zonedTimeMs("2026-12-01", hhmm, tz)).toISOString(), source: "kiosk-qr" });
-  // Out 25 minutes late: clocked 7:45-15:25 = 460 min; paid 7:45-15:00 = 435.
+  // In 15 early, out 25 late: clocked 7:45-15:25 = 460 min; paid 8:00-15:00 = 420.
   let [d] = summarizeDays([p("in", "07:45"), p("out", "15:25")], tz, sched);
-  assert.equal(d.workedMin, 460); assert.equal(d.paidMin, 435); assert.equal(d.unpaidMin, 25);
+  assert.equal(d.workedMin, 460); assert.equal(d.paidMin, 420); assert.equal(d.unpaidMin, 40);
+  // In late: paid from the clock-in, not the scheduled start. 8:12-15:00 = 408.
+  [d] = summarizeDays([p("in", "08:12"), p("out", "15:00")], tz, sched);
+  assert.equal(d.paidMin, 408); assert.equal(d.unpaidMin, 0);
   assert.deepEqual(d.scheduled, { start: "08:00", end: "15:00" });
-  // A break that straddles the end: 7:45 in, break 14:50-15:05, out 15:20. Clocked 455-15 = 440; paid 7:45-14:50 = 425 only.
+  // A break that straddles the end: 7:45 in, break 14:50-15:05, out 15:20. Clocked 455-15 = 440; paid 8:00-14:50 = 410 only.
   [d] = summarizeDays([p("in", "07:45"), p("break_start", "14:50"), p("break_end", "15:05"), p("out", "15:20")], tz, sched);
-  assert.equal(d.workedMin, 440); assert.equal(d.paidMin, 425); assert.equal(d.unpaidMin, 15);
+  assert.equal(d.workedMin, 440); assert.equal(d.paidMin, 410); assert.equal(d.unpaidMin, 30);
   // Out early: nothing capped.
   [d] = summarizeDays([p("in", "08:00"), p("out", "14:30")], tz, sched);
   assert.equal(d.paidMin, 390); assert.equal(d.unpaidMin, 0);
