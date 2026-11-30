@@ -3,7 +3,7 @@ import { getSession } from "@/lib/session";
 import { allowedActions, localDate, summarizeDays } from "@/lib/clock";
 import { recentPunchesFor, SCHOOL_TZ, statusOf } from "@/lib/clock-store";
 import { weekStart } from "@/lib/hours";
-import { findTeacher, loadState } from "@/lib/schedule";
+import { findTeacher, loadState, scheduledShift } from "@/lib/schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +20,10 @@ export async function GET() {
   const ws = weekStart(localDate(now.toISOString(), SCHOOL_TZ));
   const recent = (await recentPunchesFor(session.teacherId, now)).filter((p) => localDate(p.at, SCHOOL_TZ) >= ws);
   const weekWorkedMin = summarizeDays(recent, SCHOOL_TZ).reduce((n, d) => n + d.workedMin, 0);
-  return NextResponse.json({ teacher: t ? { id: t.id, name: t.name } : null, tz: SCHOOL_TZ, ...status, allowed: allowedActions(status.state), weekWorkedMin });
+  // Today's published shift, so the page can state when paid time ends.
+  const shift = scheduledShift(s, session.teacherId, localDate(now.toISOString(), SCHOOL_TZ));
+  const notice = shift ? `Your shift is scheduled ${shift.label}. Paid time stops at ${shift.endLabel}.` : null;
+  return NextResponse.json({ teacher: t ? { id: t.id, name: t.name } : null, tz: SCHOOL_TZ, ...status, allowed: allowedActions(status.state), weekWorkedMin, shift, notice });
 }
 
 /** POST /api/clock: not offered. Time is recorded only by scanning a badge at the office kiosk. */

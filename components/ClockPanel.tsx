@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 type Punch = { id: string; type: "in" | "break_start" | "break_end" | "out"; at: string; source: string };
 type Status = {
   teacher: { id: string; name: string } | null; tz: string; state: "off" | "working" | "break";
-  since: string | null; stale: boolean; today: Punch[]; weekWorkedMin: number; error?: string;
+  since: string | null; stale: boolean; today: Punch[]; weekWorkedMin: number; notice?: string | null; error?: string;
 };
 const PAST: Record<Punch["type"], string> = { in: "Clocked in", break_start: "Break started", break_end: "Back from break", out: "Clocked out" };
 const STATE_TEXT = { off: "Not clocked in", working: "Working", break: "On break" };
@@ -49,6 +49,7 @@ export function ClockPanel() {
         {status.since && status.state !== "off" ? <div className="since">since {fmt(status.since, status.tz)} · {elapsed(status.since)}</div> : null}
         {status.stale ? <div className="notice warn">Your last shift was never clocked out. Tell the office so they can fix it.</div> : null}
       </section>
+      {status.notice ? <div className="notice warn shift-notice" role="note">{status.notice}</div> : null}
       <div className="notice">To clock in, start or end a break, or clock out, <strong>scan your badge at the front office kiosk</strong>. This page only shows what has been recorded.</div>
       <section>
         <p className="kicker">Today</p>

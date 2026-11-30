@@ -66,6 +66,9 @@ await page.waitForSelector(".status-big");
 t = await text();
 check(t.includes("Not clocked in") && /scan your badge/i.test(t), "my hours starts as not clocked in and points to the kiosk");
 check((await page.locator("button", { hasText: /Clock in|Start break|Clock out/ }).count()) === 0, "no punch buttons on the phone");
+const clockJson = await (await page.request.get(base + "/api/clock")).json();
+if (clockJson.shift) check(/Your shift is scheduled .+ Paid time stops at/.test(t) && (await page.locator(".shift-notice").count()) === 1, "my hours shows the paid-time notice");
+else check((await page.locator(".shift-notice").count()) === 0, "no paid-time notice without a shift today");
 // The office kiosk (its own cookie jar) records Maria's day.
 const kApi = await browser.newContext();
 const kReq = kApi.request;
