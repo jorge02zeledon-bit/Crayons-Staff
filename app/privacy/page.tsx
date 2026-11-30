@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         <ul>
           <li><strong>Your name and work role</strong>, entered by the school office when your account is created.</li>
           <li><strong>Your schedule</strong>: the days, times, rooms, and positions the office assigns to you.</li>
-          <li><strong>Break clock records</strong>: the times you clock in, start and end a break, and clock out, and whether the entry came from the office kiosk or your own phone.</li>
+          <li><strong>Break clock records</strong>: the times you clock in, start and end a break, and clock out, recorded when you scan your badge at the office kiosk (or corrected by the office).</li>
           <li><strong>A badge code</strong>, a random code printed on your staff badge and shown as a QR code, used only to identify you at the clock-in kiosk.</li>
           <li><strong>A sign-in PIN</strong>, stored so the site can check it when you sign in.</li>
           <li><strong>A push notification token</strong>, only if you install the app and allow notifications. It lets the school send you schedule updates and reminders.</li>
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
         <h2>How it is used</h2>
         <ul>
           <li>To show you where you are working, when, and in what role.</li>
-          <li>To let the school office track hours worked and breaks taken for payroll and labor-law records.</li>
+          <li>To show you your own recorded hours, and to let the school office track hours worked and breaks taken for payroll and labor-law records.</li>
           <li>To send you a notification when your published schedule changes, a reminder the day before you cover another age group, and a reminder during a long break.</li>
         </ul>
 

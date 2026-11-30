@@ -381,9 +381,9 @@
       '<button class="btn btn-ghost btn-sm" type="button" data-action="login-master">' + (ui.loginMaster ? 'Use my PIN instead' : 'Admin? Use the admin password instead') + '</button>' +
       '</form></section>' +
       '<section class="login-col"><h2>Break Clock</h2>' +
-      '<p class="login-lead">Clocking in, taking a break, or heading home? Scan your badge at the front office, or use the clock on your own phone.</p>' +
-      '<a class="btn btn-primary btn-block btn-login" href="/clock">Open the Break Clock</a>' +
-      '<p class="login-note">Your schedule, the team dashboard and your hours appear once you sign in.</p>' +
+      '<p class="login-lead">Clocking in, taking a break, or heading home? Scan your badge at the front office kiosk. That is the only place time is recorded.</p>' +
+      '<a class="btn btn-primary btn-block btn-login" href="/clock">See my hours</a>' +
+      '<p class="login-note">Your schedule, the team dashboard and your recorded hours appear once you sign in.</p>' +
       '</section></div>' +
       '<footer class="login-help"><p>Need some help? Ask <strong>' + esc(boot.adminName || 'the office') + '</strong> at the front office.</p></footer>' +
       '</main>';
@@ -412,7 +412,7 @@
       '<div class="actions">' +
       (preview
         ? '<a class="btn btn-sm btn-outline" href="#admin-staff" data-action="nav" data-route="admin-staff">' + ICON.back + 'Back to admin</a>'
-        : '<a class="btn btn-sm btn-outline" href="/clock">' + ICON.clock + 'Break clock</a><button class="btn btn-sm btn-ghost" type="button" data-action="logout">' + ICON.logout + 'Log out</button>') +
+        : '<a class="btn btn-sm btn-outline" href="/clock">' + ICON.clock + 'My hours</a><button class="btn btn-sm btn-ghost" type="button" data-action="logout">' + ICON.logout + 'Log out</button>') +
       '</div></header>';
 
     if (preview) {
@@ -508,7 +508,7 @@
     var schedMin = weekMine.reduce(function (n, v) { return n + shiftMinutes(v); }, 0);
 
     var html = '<header class="topbar"><span class="brand">' + esc(state.settings.schoolName) + '</span><div class="actions">' +
-      (admin ? '' : '<a class="btn btn-sm btn-outline" href="/clock">' + ICON.clock + 'Break clock</a>') +
+      (admin ? '' : '<a class="btn btn-sm btn-outline" href="/clock">' + ICON.clock + 'My hours</a>') +
       '<button class="btn btn-sm btn-ghost" type="button" data-action="logout">' + ICON.logout + 'Log out</button></div></header>';
     html += '<section class="greeting"><p class="date">' + esc(C.formatDate(today, 'long')) + '</p><h1>' + esc(C.greeting(nowHour())) + ', ' + esc(C.firstName(user.name)) + '</h1></section>';
 
@@ -689,7 +689,7 @@
     var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 1 : 2)) + '" aria-label="Sections"><span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>' + tabs.map(function (t) {
       return '<a class="tab' + (active === t[0] ? ' is-active' : '') + '" href="#' + t[0] + '" data-action="nav" data-route="' + t[0] + '"' + (active === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></a>';
     }).join('');
-    html += extra + (admin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Clock</span></a>');
+    html += extra + (admin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Hours</span></a>');
     html += '<button type="button" class="tab tab-logout" data-action="logout">' + ICON.logout + '<span>Log out</span></button>';
     return html + '</nav>';
   }
@@ -918,7 +918,7 @@
       '<a class="btn btn-outline" href="/admin/badges">' + ICON.people + 'Badges and QR codes</a>' +
       '<a class="btn btn-outline" href="/badge">' + ICON.person + 'My own badge</a>' +
       '<a class="btn btn-outline" href="/kiosk">' + ICON.board + 'Open the kiosk on this device</a>' +
-      '<p class="hint">Print a badge for each person from the badges page. A tablet at the office runs the kiosk; the break-room poster lets people clock from their own phone.</p></div>';
+      '<p class="hint">Print a badge for each person from the badges page. A tablet at the office runs the kiosk, and scanning a badge there is the only way to clock in or out. People see their own recorded hours in the app.</p></div>';
     if (native.inApp) html += '<div class="card menu-card section"><h2>This phone</h2><label class="check"><input type="checkbox" data-change="native-lock"' + (native.lockEnabled ? ' checked' : '') + '> Ask for Face ID or passcode when the app opens</label>' +
         '<p class="hint">Notifications: ' + (native.pushToken ? 'on for this phone.' : 'not allowed yet. Enable them for Crayons Staff in your phone settings.') + '</p></div>';
     html += '<div class="card menu-card section"><h2>Storage</h2><p class="small muted">' +

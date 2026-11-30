@@ -1,26 +1,26 @@
 # Crayons Staff
 
-Live at **https://crayonstaff.com** (schedule at `/schedule`, break clock at `/clock`, office kiosk at `/kiosk`).
+Live at **https://crayonstaff.com** (schedule at `/schedule`, my hours at `/clock`, office kiosk at `/kiosk`).
 
-Staff site for the school: a phone-first **schedule** that tells each teacher where to be and whether they are covering the other age group, a **break clock** that teachers use with a QR badge, a card or their own phone, and an **hours report** for the admin team. Built with Next.js and deployed on Vercel, the same way as Crayons Pizza.
+Staff site for the school: a phone-first **schedule** that tells each teacher where to be and whether they are covering the other age group, a **break clock** that records time only when a teacher scans their QR badge or card at the office kiosk, and an **hours report** for the admin team. Built with Next.js and deployed on Vercel, the same way as Crayons Pizza.
 
 ## What is where
 
 | URL | Who | What |
 | --- | --- | --- |
 | `/schedule` | everyone | Sign in with your name and PIN. Teachers see **My Schedule** (today first, then the week, with "Covering Elementary today" bands, who else is in the room, notes from the office). Admins get the week builder, day board, staff and rooms, publishing. |
-| `/clock` | teachers | Personal break clock: Clock in, Start break, End break, Clock out, with today's punches. Opens from the schedule header or by scanning the break-room poster. |
+| `/clock` | teachers | My hours, read-only: current state, today's badge scans and the hours so far this week. Punching happens only at the kiosk. |
 | `/kiosk` | the office tablet | Unlock once with the kiosk password. Scans QR badges with the camera, accepts USB/Bluetooth card and barcode readers (they type the code), or a code typed by hand. Shows the person, their state, and big buttons for what they can do. |
 | `/admin/hours` | admins | Hours worked per person and per day for any date range, break time, missing punches flagged, CSV download, and a form to add or remove a punch. |
 | `/badge` | each person | Their own digital badge (logo, name, position, QR code) and, when enabled, an **Add to Apple Wallet** button. The session decides whose badge; nobody can open another person's. |
-| `/admin/badges` | admins | Printable QR badge for every active person plus the break-room poster. |
+| `/admin/badges` | admins | Printable QR badge for every active person. |
 
 ## How the break clock works
 
 1. On the **Staff** tab, every person gets a badge code automatically. Open **Menu → Badges and QR codes** and print the page. Cut out the badges (or glue them to ID cards). The same code can be printed as a barcode or written to an NFC card if you prefer a card reader.
 2. Put the tablet by the front office, open `/kiosk`, unlock it with `KIOSK_PASSWORD`. It stays unlocked for 90 days. The camera reads badges; a card reader plugged into the tablet works too because it "types" the code.
 3. A teacher scans → the kiosk shows their name and state → they tap **Start break**, **End break**, **Clock in** or **Clock out**.
-4. The **poster** (same page) goes by the break room. Scanning it with a phone opens `/clock`, where the teacher (signed in once with their PIN) taps the same buttons.
+4. Teachers see their own punches and weekly hours under **My hours** (`/clock`); they cannot punch from the phone, so every entry comes from a badge scan or an office correction.
 5. Hours = time between clock in and clock out, minus breaks. The hours page flags anything odd (no clock-out, a break with no end, a clock-in while already in). The office can add a missing punch or remove a wrong one on the same page. A shift that is never clocked out is treated as forgotten after 16 hours so the next day starts clean.
 
 ## Apple Wallet badges (optional)
@@ -77,7 +77,7 @@ node scripts/e2e.mjs http://localhost:3000   # browser click-through against a r
 ## Data
 
 - **Schedule document** (one JSON object, key `schedule:state`): `settings`, `positions`, `locations`, `teachers` (name, role, usualArea, usualPositionId, usualLocationId, pin, active, badgeCode) and `assignments` (teacherId, date, start, end, area, locationId, positionId, coveringForTeacherId, note, and the `published` snapshot teachers actually see). Teachers receive a trimmed copy with no PINs, badge codes or drafts.
-- **Punches** (one array per local month, key `clock:YYYY-MM`): `{ id, teacherId, type: in | break_start | break_end | out, at (ISO), source: kiosk-qr | kiosk-card | kiosk-tap | phone | admin, note }`.
+- **Punches** (one array per local month, key `clock:YYYY-MM`): `{ id, teacherId, type: in | break_start | break_end | out, at (ISO), source: kiosk-qr | kiosk-card | kiosk-tap | admin (phone appears only on entries made before phone punching was removed), note }`.
 - Logic lives in `public/s/core.js` (schedule) and `lib/clock.ts` (hours). The schedule UI itself is plain JavaScript in `public/s/`, served at `/schedule`; the clock, kiosk, hours and badges pages are React.
 
 ## Security notes

@@ -4,9 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 type Punch = { id: string; type: "in" | "break_start" | "break_end" | "out"; at: string; source: string };
 type Status = {
   teacher: { id: string; name: string } | null; tz: string; state: "off" | "working" | "break";
-  since: string | null; stale: boolean; today: Punch[]; allowed: Punch["type"][]; error?: string;
+  since: string | null; stale: boolean; today: Punch[]; weekWorkedMin: number; error?: string;
 };
-const LABEL: Record<Punch["type"], string> = { in: "Clock in", break_start: "Start break", break_end: "End break", out: "Clock out" };
 const PAST: Record<Punch["type"], string> = { in: "Clocked in", break_start: "Break started", break_end: "Back from break", out: "Clocked out" };
 const STATE_TEXT = { off: "Not clocked in", working: "Working", break: "On break" };
 
@@ -17,11 +16,14 @@ function elapsed(iso: string) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60} min`;
 }
+function hours(min: number) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} hr ${m} min` : `${m} min`;
+}
 
+/** Read-only view of the signed-in person's time. Punches come only from the badge kiosk. */
 export function ClockPanel() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string>("");
   const [, tick] = useState(0);
 
   const load = useCallback(async () => {
@@ -29,20 +31,13 @@ export function ClockPanel() {
     if (r.status === 401) { location.href = "/schedule?next=/clock"; return; }
     setStatus(await r.json());
   }, []);
-  useEffect(() => { load(); const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, [load]);
-
-  async function punch(type: Punch["type"]) {
-    setBusy(true); setMsg("");
-    const r = await fetch("/api/clock", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) });
-    const j = await r.json();
-    setBusy(false);
-    if (!r.ok) { setMsg(j.error || "Something went wrong."); await load(); return; }
-    setStatus(j);
-    setMsg(`${PAST[type]} at ${fmt(new Date().toISOString(), j.tz)}.`);
-    // Inside the mobile app: schedule or cancel the break reminder.
-    const rn = (window as unknown as { ReactNativeWebView?: { postMessage: (s: string) => void } }).ReactNativeWebView;
-    if (rn) rn.postMessage(JSON.stringify(type === "break_start" ? { type: "breakStarted", minutes: 30 } : { type: "breakEnded" }));
-  }
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { tick((n) => n + 1); load(); }, 30000);
+    const onShow = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onShow); };
+  }, [load]);
 
   if (!status) return <p className="muted" style={{ marginTop: 16 }}>Loading…</p>;
   const stateCls = status.state === "working" ? "is-working" : status.state === "break" ? "is-break" : "";
@@ -52,14 +47,9 @@ export function ClockPanel() {
       <section className={`card status-big ${stateCls}`} aria-live="polite">
         <div className="state">{STATE_TEXT[status.state]}</div>
         {status.since && status.state !== "off" ? <div className="since">since {fmt(status.since, status.tz)} · {elapsed(status.since)}</div> : null}
-        {status.stale ? <div className="notice warn">Your last shift was never clocked out. Tell the office so they can fix it, then clock in for today.</div> : null}
+        {status.stale ? <div className="notice warn">Your last shift was never clocked out. Tell the office so they can fix it.</div> : null}
       </section>
-      {msg ? <div className="notice ok" role="status">{msg}</div> : null}
-      <div className="stack">
-        {status.allowed.map((t) => (
-          <button key={t} className={`btn btn-xl ${t === "in" || t === "break_end" ? "btn-primary" : "btn-outline"}`} disabled={busy} onClick={() => punch(t)}>{LABEL[t]}</button>
-        ))}
-      </div>
+      <div className="notice">To clock in, start or end a break, or clock out, <strong>scan your badge at the front office kiosk</strong>. This page only shows what has been recorded.</div>
       <section>
         <p className="kicker">Today</p>
         {status.today.length ? (
@@ -68,7 +58,11 @@ export function ClockPanel() {
           </ul>
         ) : <p className="muted">Nothing recorded yet today.</p>}
       </section>
-      <p className="hint">Break time is taken off your hours. Forgot a punch? The office can add it.</p>
+      <section>
+        <p className="kicker">This week</p>
+        <p><strong>{hours(status.weekWorkedMin || 0)}</strong> <span className="muted">worked so far, breaks taken off.</span></p>
+      </section>
+      <p className="hint">Forgot to scan? The office can add the punch for you.</p>
       <footer className="logout-foot">
         <button className="btn btn-outline btn-block" onClick={async () => { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); location.href = "/schedule"; }}>Log out</button>
       </footer>
