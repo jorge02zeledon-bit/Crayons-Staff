@@ -26,12 +26,12 @@ export async function POST(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const b = await request.json().catch(() => ({}));
-  const v = validateNew(b);
-  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
-  const r = await createRequest(session.teacherId, { from: v.from, to: v.to, kind: v.kind, note: v.note });
-  // Tell the admins who have the app.
   const s = await loadState();
-  const who = findTeacher(s, session.teacherId)?.name || "Someone";
+  const who = findTeacher(s, session.teacherId)?.name || "";
+  const v = validateNew(b, who);
+  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const r = await createRequest(session.teacherId, v.value);
+  // Tell the admins who have the app.
   const admins = s.teachers.filter((t) => t.role === "admin" && t.active !== false).map((t) => t.id);
   sendPush(admins, { title: "Time-off request", body: `${who} asked for ${fmtRange(r.from, r.to)}.`, data: { url: "/admin/timeoff" } }).catch(() => {});
   return NextResponse.json({ ok: true, request: r });

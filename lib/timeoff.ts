@@ -12,7 +12,11 @@ export type TimeOffRequest = {
   from: string;            // local date, YYYY-MM-DD
   to: string;              // local date, inclusive
   kind: TimeOffKind;
-  note: string;            // from the teacher
+  note: string;            // the reason, from the teacher (required)
+  leaveAt?: string;        // HH:MM local: leaving part-way through the first day (blank = from the start of the day)
+  returnAt?: string;       // HH:MM local: back part-way through the last day (blank = the whole day)
+  signature?: string;      // the teacher's typed full name
+  signedAt?: string;       // ISO
   status: TimeOffStatus;
   createdAt: string;       // ISO
   decidedAt?: string;      // ISO
@@ -25,6 +29,16 @@ export const KINDS: Record<TimeOffKind, string> = { vacation: "Vacation", sick: 
 export const STATUS_LABEL: Record<TimeOffStatus, string> = { pending: "Waiting for approval", approved: "Approved", denied: "Not approved", cancelled: "Cancelled" };
 
 export const isISODate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + "T12:00:00Z").getTime());
+const isHHMM = (s: unknown): s is string => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+/** The notice the form shows and the server enforces only as a flag, never as a block. */
+export const POLICY_DAYS = 14;
+export const POLICY_TEXT = `Please request time off at least two weeks in advance. If something urgent comes up and two weeks' notice is not possible, let the office know as soon as you can and we will work with you.`;
+
+/** True when the first day is less than two weeks from today (local date given by the caller). */
+export function isShortNotice(from: string, todayIso: string): boolean {
+  return daysInRange(todayIso, from) - 1 < POLICY_DAYS;
+}
 
 export async function allRequests(): Promise<TimeOffRequest[]> {
   const list = await getJSON<TimeOffRequest[]>(KEY);
@@ -39,19 +53,29 @@ export function daysInRange(from: string, to: string): number {
   return Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000) + 1;
 }
 
-export function validateNew(b: Record<string, unknown>): { ok: true; from: string; to: string; kind: TimeOffKind; note: string } | { ok: false; error: string } {
+export type NewRequest = { from: string; to: string; kind: TimeOffKind; note: string; leaveAt?: string; returnAt?: string; signature: string };
+
+/** Checks a request from the form. `fullName` is the signed-in person's name; the signature must match it. */
+export function validateNew(b: Record<string, unknown>, fullName: string): { ok: true; value: NewRequest } | { ok: false; error: string } {
   const from = b.from, to = b.to ?? b.from;
-  if (!isISODate(from) || !isISODate(to)) return { ok: false, error: "Pick a start and end date." };
-  if (to < from) return { ok: false, error: "The end date is before the start date." };
+  if (!isISODate(from) || !isISODate(to)) return { ok: false, error: "Pick the date (and the last day, if more than one)." };
+  if (to < from) return { ok: false, error: "The last day is before the first day." };
   if (daysInRange(from, to) > 60) return { ok: false, error: "A request can cover up to 60 days. Split longer time off into more than one request." };
   const kind = (typeof b.kind === "string" && b.kind in KINDS ? b.kind : "other") as TimeOffKind;
   const note = String(b.note ?? "").trim().slice(0, 500);
-  return { ok: true, from, to, kind, note };
+  if (note.length < 3) return { ok: false, error: "Please give the reason for the request." };
+  const leaveAt = isHHMM(b.leaveAt) ? b.leaveAt : undefined;
+  const returnAt = isHHMM(b.returnAt) ? b.returnAt : undefined;
+  if (from === to && leaveAt && returnAt && returnAt <= leaveAt) return { ok: false, error: "The returning time must be after the leaving time." };
+  const signature = String(b.signature ?? "").trim().replace(/\s+/g, " ");
+  if (!signature) return { ok: false, error: "Type your full name as your electronic signature." };
+  if (signature.toLowerCase() !== fullName.trim().replace(/\s+/g, " ").toLowerCase()) return { ok: false, error: `The signature must match your name exactly as it appears on the staff list: ${fullName}.` };
+  return { ok: true, value: { from, to, kind, note, leaveAt, returnAt, signature } };
 }
 
-export async function createRequest(teacherId: string, input: { from: string; to: string; kind: TimeOffKind; note: string }): Promise<TimeOffRequest> {
+export async function createRequest(teacherId: string, input: NewRequest): Promise<TimeOffRequest> {
   const list = await allRequests();
-  const r: TimeOffRequest = { id: newRequestId(), teacherId, ...input, status: "pending", createdAt: new Date().toISOString() };
+  const r: TimeOffRequest = { id: newRequestId(), teacherId, ...input, signedAt: new Date().toISOString(), status: "pending", createdAt: new Date().toISOString() };
   list.push(r);
   await saveAll(list);
   return r;

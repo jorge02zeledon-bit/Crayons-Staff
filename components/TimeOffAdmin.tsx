@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { fmtRange } from "./TimeOff";
+import { fmtRange, fmtWhen } from "./TimeOff";
 
 type Kind = "vacation" | "sick" | "personal" | "other";
 type Status = "pending" | "approved" | "denied" | "cancelled";
-type Req = { id: string; teacherId: string; from: string; to: string; kind: Kind; note: string; status: Status; createdAt: string; decidedAt?: string; reply?: string };
+type Req = { id: string; teacherId: string; from: string; to: string; kind: Kind; note: string; leaveAt?: string; returnAt?: string; signature?: string; signedAt?: string; status: Status; createdAt: string; decidedAt?: string; reply?: string };
 const KIND: Record<Kind, string> = { vacation: "Vacation", sick: "Sick", personal: "Personal", other: "Other" };
 const STATUS: Record<Status, string> = { pending: "Pending", approved: "Approved", denied: "Not approved", cancelled: "Cancelled" };
 
@@ -43,7 +43,9 @@ export function TimeOffAdmin({ names, shiftsOn }: { names: Record<string, string
             <div className="card timeoff-card" key={r.id}>
               <div className="to-head"><strong>{names[r.teacherId] || r.teacherId}</strong><span className="badge">{KIND[r.kind]}</span></div>
               <div className="to-range">{fmtRange(r.from, r.to)}</div>
-              {r.note ? <blockquote className="note"><span className="note-label">From {(names[r.teacherId] || "").split(" ")[0]}</span>{r.note}</blockquote> : null}
+              <div className="muted">{fmtWhen(r)}</div>
+              {r.note ? <blockquote className="note"><span className="note-label">Reason</span>{r.note}</blockquote> : null}
+              {r.signature ? <p className="hint">Signed <em>{r.signature}</em>{r.signedAt ? ` on ${new Date(r.signedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</p> : null}
               {n ? <p className="notice warn" style={{ marginTop: 8 }}>{n} published shift{n === 1 ? "" : "s"} on those days. If you approve, remove or reassign them on the Week page.</p> : <p className="hint">No published shifts on those days.</p>}
               <div className="field" style={{ marginTop: 8 }}><label htmlFor={`reply-${r.id}`}>Reply to them (optional)</label><input className="input" id={`reply-${r.id}`} value={reply[r.id] || ""} onChange={(e) => setReply({ ...reply, [r.id]: e.target.value })} placeholder="Enjoy! Please leave sub plans with the office." /></div>
               <div className="row-actions" style={{ marginTop: 10 }}>
@@ -61,7 +63,7 @@ export function TimeOffAdmin({ names, shiftsOn }: { names: Record<string, string
           <div className="table-wrap"><table className="hours">
             <thead><tr><th>Name</th><th>Dates</th><th>Type</th><th>Status</th><th>Reply</th></tr></thead>
             <tbody>{old.map((r) => (
-              <tr key={r.id}><td>{names[r.teacherId] || r.teacherId}</td><td>{fmtRange(r.from, r.to)}</td><td>{KIND[r.kind]}</td>
+              <tr key={r.id}><td>{names[r.teacherId] || r.teacherId}</td><td>{fmtRange(r.from, r.to)}<br /><span className="muted">{fmtWhen(r)}</span></td><td>{KIND[r.kind]}<br /><span className="muted">{r.note}</span></td>
                 <td><span className={`badge ${r.status === "approved" ? "badge-ok" : r.status === "denied" ? "badge-warn" : ""}`}>{STATUS[r.status]}</span></td><td>{r.reply || ""}</td></tr>
             ))}</tbody>
           </table></div>

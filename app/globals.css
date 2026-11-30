@@ -77,3 +77,15 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .timeoff-card { padding: 16px; margin-bottom: 12px; }
 .timeoff-card .to-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .timeoff-card .to-range { font-family: var(--font-display); font-weight: 800; font-size: 20px; margin-top: 4px; }
+
+.status-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.status-tile { display: grid; gap: 2px; padding: 12px 10px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); text-align: center; cursor: pointer; font: inherit; color: var(--fg); }
+.status-tile strong { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.1; }
+.status-tile span { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-muted); }
+.status-tile.is-pending.is-on { border-color: var(--draft); background: var(--draft-soft); }
+.status-tile.is-approved strong { color: var(--ok); }
+.status-tile.is-approved.is-on { border-color: var(--ok); background: var(--ok-soft); }
+.status-tile.is-denied strong { color: var(--warn); }
+.status-tile.is-denied.is-on { border-color: var(--warn); background: var(--warn-soft); }
+.timeoff-list li.is-pending { border-left: 4px solid var(--draft); }
+.sig-input { font-family: "Segoe Script", "Bradley Hand", "Snell Roundhand", cursive; font-size: 20px; }

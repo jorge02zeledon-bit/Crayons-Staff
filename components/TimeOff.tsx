@@ -1,17 +1,27 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Kind = "vacation" | "sick" | "personal" | "other";
 type Status = "pending" | "approved" | "denied" | "cancelled";
-type Req = { id: string; teacherId: string; from: string; to: string; kind: Kind; note: string; status: Status; createdAt: string; decidedAt?: string; reply?: string };
+type Req = { id: string; teacherId: string; from: string; to: string; kind: Kind; note: string; leaveAt?: string; returnAt?: string; signature?: string; status: Status; createdAt: string; decidedAt?: string; reply?: string };
 
 const KINDS: [Kind, string][] = [["vacation", "Vacation"], ["sick", "Sick"], ["personal", "Personal"], ["other", "Other"]];
-const STATUS: Record<Status, string> = { pending: "Waiting for approval", approved: "Approved", denied: "Not approved", cancelled: "Cancelled" };
+const STATUS: Record<Status, string> = { pending: "Pending", approved: "Approved", denied: "Denied", cancelled: "Cancelled" };
+export const POLICY = "Please request time off at least two weeks in advance. If something urgent comes up and two weeks' notice is not possible, let the office know as soon as you can and we will work with you.";
 
 function fmtDate(d: string) { return new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }); }
+export function fmtTime(hhmm?: string) { if (!hhmm) return ""; const [h, m] = hhmm.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ap}`; }
 export function fmtRange(from: string, to: string) { return from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`; }
+/** "Leaving at 1:00 PM, back 3:30 PM" or "All day" style detail for a request. */
+export function fmtWhen(r: { from: string; to: string; leaveAt?: string; returnAt?: string }) {
+  const parts: string[] = [];
+  if (r.leaveAt) parts.push(`leaving at ${fmtTime(r.leaveAt)}`);
+  if (r.returnAt) parts.push(`returning at ${fmtTime(r.returnAt)}`);
+  return parts.length ? parts.join(", ") : r.from === r.to ? "all day" : "all days";
+}
 function days(from: string, to: string) { return Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000) + 1; }
 function todayISO() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function daysUntil(iso: string) { return days(todayISO(), iso) - 1; }
 
 /** The teacher's side: ask for time off and see what was decided. */
 export function TimeOff({ name }: { name: string }) {
@@ -20,25 +30,33 @@ export function TimeOff({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
   const [from, setFrom] = useState(todayISO());
   const [to, setTo] = useState(todayISO());
+  const [filter, setFilter] = useState<"all" | "pending" | "approved" | "denied">("all");
+  const [showForm, setShowForm] = useState(false);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/timeoff", { credentials: "same-origin" });
     if (r.status === 401) { location.href = "/schedule?next=/timeoff"; return; }
-    setList((await r.json()).requests || []);
+    const got: Req[] = (await r.json()).requests || [];
+    setList(got);
+    setShowForm((s) => s || got.length === 0);
   }, []);
   useEffect(() => { load(); }, [load]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    if (!fd.get("agree")) { setMsg({ kind: "warn", text: "Please tick the box to confirm your electronic signature." }); return; }
     setBusy(true); setMsg(null);
-    const r = await fetch("/api/timeoff", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: fd.get("from"), to: fd.get("to"), kind: fd.get("kind"), note: fd.get("note") }) });
+    const body = { from: fd.get("from"), to: fd.get("to"), kind: fd.get("kind"), note: fd.get("note"), leaveAt: fd.get("leaveAt") || undefined, returnAt: fd.get("returnAt") || undefined, signature: fd.get("signature") };
+    const r = await fetch("/api/timeoff", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
     setBusy(false);
     if (!r.ok) { setMsg({ kind: "warn", text: j.error || "Could not send that." }); return; }
-    (e.target as HTMLFormElement).reset();
+    form.reset();
     setFrom(todayISO()); setTo(todayISO());
-    setMsg({ kind: "ok", text: "Sent. The office will see it and you will get an answer here." });
+    setMsg({ kind: "ok", text: "Sent. The office will see it and your answer will show here under Pending until it is decided." });
+    setFilter("all");
     load();
   }
   async function cancel(r: Req) {
@@ -47,51 +65,71 @@ export function TimeOff({ name }: { name: string }) {
     if (res.ok) load(); else setMsg({ kind: "warn", text: "Could not cancel that." });
   }
 
-  const pending = (list || []).filter((r) => r.status === "pending");
-  const decided = (list || []).filter((r) => r.status !== "pending");
+  const counts = useMemo(() => {
+    const c = { pending: 0, approved: 0, denied: 0 };
+    (list || []).forEach((r) => { if (r.status in c) c[r.status as keyof typeof c]++; });
+    return c;
+  }, [list]);
+  const shown = (list || []).filter((r) => filter === "all" ? r.status !== "cancelled" : r.status === filter);
+  const shortNotice = from && to >= from && daysUntil(from) < 14;
+
   return (
     <div className="stack" style={{ marginTop: 12 }}>
       <p className="muted">{name}</p>
-      <form className="card section stack" onSubmit={submit} style={{ padding: 18 }}>
-        <h2 style={{ fontSize: 18 }}>Ask for time off</h2>
-        <div className="field-row">
-          <div className="field"><label htmlFor="to-from">First day</label><input className="input" type="date" id="to-from" name="from" required value={from} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></div>
-          <div className="field"><label htmlFor="to-to">Last day</label><input className="input" type="date" id="to-to" name="to" required value={to} min={from} onChange={(e) => setTo(e.target.value)} /></div>
-        </div>
-        {from && to && to >= from ? <p className="hint">{days(from, to)} day{days(from, to) === 1 ? "" : "s"}: {fmtRange(from, to)}</p> : null}
-        <div className="field"><label htmlFor="to-kind">Type</label><select className="select" id="to-kind" name="kind" defaultValue="vacation">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-        <div className="field"><label htmlFor="to-note">Anything the office should know (optional)</label><textarea className="input" id="to-note" name="note" placeholder="Doctor's appointment in the morning, back by noon." /></div>
-        <button className="btn btn-primary btn-block" type="submit" disabled={busy}>Send request</button>
-        {msg ? <div className={`notice ${msg.kind}`} role="status">{msg.text}</div> : null}
-      </form>
+
+      {/* Status at a glance; tap one to see just those. */}
+      <div className="status-bar" role="tablist" aria-label="Request status">
+        {([["pending", "Pending"], ["approved", "Approved"], ["denied", "Denied"]] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={filter === k} className={`status-tile is-${k}${filter === k ? " is-on" : ""}`} onClick={() => setFilter(filter === k ? "all" : k)}>
+            <strong>{list === null ? "…" : counts[k]}</strong><span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {!showForm ? <button className="btn btn-primary btn-block" type="button" onClick={() => setShowForm(true)}>Ask for time off</button> : null}
+      {showForm ? (
+        <form className="card section stack" onSubmit={submit} style={{ padding: 18 }}>
+          <h2 style={{ fontSize: 18 }}>Ask for time off</h2>
+          <p className="notice">{POLICY}</p>
+          <div className="field-row">
+            <div className="field"><label htmlFor="to-from">Date</label><input className="input" type="date" id="to-from" name="from" required value={from} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></div>
+            <div className="field"><label htmlFor="to-to">Last day (if more than one)</label><input className="input" type="date" id="to-to" name="to" required value={to} min={from} onChange={(e) => setTo(e.target.value)} /></div>
+          </div>
+          <div className="field-row">
+            <div className="field"><label htmlFor="to-leave">Leaving at</label><input className="input" type="time" id="to-leave" name="leaveAt" step="300" /><p className="hint">Leave blank if you are out from the start of the day.</p></div>
+            <div className="field"><label htmlFor="to-return">Returning at</label><input className="input" type="time" id="to-return" name="returnAt" step="300" /><p className="hint">Leave blank if you are out the whole day.</p></div>
+          </div>
+          {from && to && to >= from ? <p className="hint">{days(from, to)} day{days(from, to) === 1 ? "" : "s"}: {fmtRange(from, to)}</p> : null}
+          {shortNotice ? <p className="notice warn">This date is less than two weeks away. Please also tell the office directly so they can plan coverage.</p> : null}
+          <div className="field"><label htmlFor="to-kind">Type</label><select className="select" id="to-kind" name="kind" defaultValue="vacation">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div className="field"><label htmlFor="to-note">Reason for the request</label><textarea className="input" id="to-note" name="note" required minLength={3} placeholder="Doctor's appointment, family event, travel…" /></div>
+          <div className="field sig-field">
+            <label htmlFor="to-sig">Employee e-signature</label>
+            <input className="input sig-input" id="to-sig" name="signature" required autoComplete="off" placeholder={name} />
+            <p className="hint">Type your full name exactly as it appears here: <strong>{name}</strong>.</p>
+            <label className="check"><input type="checkbox" name="agree" /> I confirm this is my electronic signature and that the information above is accurate.</label>
+          </div>
+          <button className="btn btn-primary btn-block" type="submit" disabled={busy}>Send request</button>
+          {list && list.length ? <button className="btn btn-ghost btn-block" type="button" onClick={() => setShowForm(false)}>Close</button> : null}
+          {msg ? <div className={`notice ${msg.kind}`} role="status">{msg.text}</div> : null}
+        </form>
+      ) : msg ? <div className={`notice ${msg.kind}`} role="status">{msg.text}</div> : null}
 
       <section>
-        <p className="kicker">Waiting for an answer</p>
-        {list === null ? <p className="muted">Loading…</p> : pending.length ? (
+        <p className="kicker">{filter === "all" ? "My requests" : STATUS[filter] + " requests"}</p>
+        {list === null ? <p className="muted">Loading…</p> : shown.length ? (
           <ul className="punch-list timeoff-list">
-            {pending.map((r) => (
-              <li key={r.id}>
-                <span><strong>{fmtRange(r.from, r.to)}</strong><br /><span className="muted">{KINDS.find((k) => k[0] === r.kind)?.[1]}{r.note ? ` · ${r.note}` : ""}</span></span>
-                <span className="t"><span className="badge badge-draft">Pending</span> <button className="btn btn-sm btn-ghost" onClick={() => cancel(r)}>Cancel</button></span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="muted">Nothing waiting.</p>}
-      </section>
-
-      <section>
-        <p className="kicker">Answered</p>
-        {list === null ? null : decided.length ? (
-          <ul className="punch-list timeoff-list">
-            {decided.map((r) => (
+            {shown.map((r) => (
               <li key={r.id} className={`is-${r.status}`}>
-                <span><strong>{fmtRange(r.from, r.to)}</strong><br /><span className="muted">{KINDS.find((k) => k[0] === r.kind)?.[1]}{r.reply ? ` · Office: ${r.reply}` : ""}</span></span>
-                <span className="t"><span className={`badge ${r.status === "approved" ? "badge-ok" : r.status === "denied" ? "badge-warn" : ""}`}>{STATUS[r.status]}</span>
-                  {r.status === "approved" && r.from >= todayISO() ? <> <button className="btn btn-sm btn-ghost" onClick={() => cancel(r)}>Cancel</button></> : null}</span>
+                <span><strong>{fmtRange(r.from, r.to)}</strong> <span className="muted">· {fmtWhen(r)}</span><br />
+                  <span className="muted">{KINDS.find((k) => k[0] === r.kind)?.[1]} · {r.note}</span>
+                  {r.reply ? <><br /><span className="muted">Office: {r.reply}</span></> : null}</span>
+                <span className="t"><span className={`badge ${r.status === "approved" ? "badge-ok" : r.status === "denied" ? "badge-warn" : r.status === "pending" ? "badge-draft" : ""}`}>{STATUS[r.status]}</span>
+                  {r.status === "pending" || (r.status === "approved" && r.from >= todayISO()) ? <> <button className="btn btn-sm btn-ghost" onClick={() => cancel(r)}>Cancel</button></> : null}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="muted">No answered requests yet.</p>}
+        ) : <p className="muted">{filter === "all" ? "No requests yet." : `No ${STATUS[filter].toLowerCase()} requests.`}</p>}
       </section>
       <p className="hint">Approved time off is visible to the office when they build the schedule. If a shift is still on your schedule for those days, ask the office.</p>
       <footer className="logout-foot">
