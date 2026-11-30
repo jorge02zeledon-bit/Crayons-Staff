@@ -17,6 +17,7 @@ export type ScheduleState = {
   version: number; seedVersion?: number; seededWeekStart?: string; userEdited?: boolean;
   settings: Record<string, unknown> & { schoolName: string; adminName: string; adminPhone?: string; adminContact?: string; showDemoPins?: boolean; formerStaff?: Record<string, string> };
   positions: { id: string; label: string; area: string }[];
+  classes?: { id: string; label: string; area: string }[];
   locations: { id: string; name: string; area: string; detail?: string }[];
   teachers: Teacher[];
   assignments: Record<string, unknown>[];
@@ -34,6 +35,13 @@ function freshState(): ScheduleState {
 }
 
 /** Every person needs a badge code for the clock; older documents get them on load. */
+/** Older documents predate class tags: give them the default list once. */
+function ensureClasses(s: ScheduleState): boolean {
+  if (Array.isArray(s.classes)) return false;
+  s.classes = (Seed.classes as ScheduleState["classes"] || []).map((c) => ({ ...c }));
+  return true;
+}
+
 function ensureBadges(s: ScheduleState): boolean {
   let changed = false;
   for (const t of s.teachers) {
@@ -47,12 +55,14 @@ export async function loadState(): Promise<ScheduleState> {
   let changed = false;
   if (!s || s.version !== 1 || !Array.isArray(s.teachers)) { s = freshState(); changed = true; }
   if (ensureBadges(s)) changed = true;
+  if (ensureClasses(s)) changed = true;
   if (changed) await setJSON(KEY, s);
   return s;
 }
 
 export async function saveState(s: ScheduleState): Promise<void> {
   ensureBadges(s);
+  ensureClasses(s);
   await setJSON(KEY, s);
 }
 
@@ -79,6 +89,7 @@ export function teacherView(s: ScheduleState, teacherId: string) {
     version: s.version,
     settings: { ...s.settings, demoToday: null, showDemoPins: false },
     positions: s.positions,
+    classes: s.classes || [],
     locations: s.locations,
     teachers: s.teachers.map((t) => ({ id: t.id, name: t.name, role: t.role, usualArea: t.usualArea, usualPositionId: t.usualPositionId, usualLocationId: t.usualLocationId, active: t.active })),
     assignments: s.assignments.filter((a) => a.published).map((a) => ({ id: a.id, published: a.published })),

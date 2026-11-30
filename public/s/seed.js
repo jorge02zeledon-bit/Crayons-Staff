@@ -14,6 +14,27 @@
   // The two "Coverage" labels are kept so the director can use that wording if preferred;
   // the sample week uses "Lead Teacher" / "Assistant" plus a "covering for" name, which tells
   // the teacher what they actually do in the room.
+  // Classes a shift can be tagged with (who the teacher is actually covering during that shift).
+  var classes = [
+    { id: 'c_1yo',      label: '1 Year Old',                area: 'preschool' },
+    { id: 'c_2yo',      label: '2 Year Old',                area: 'preschool' },
+    { id: 'c_3yo',      label: '3 Year Old',                area: 'preschool' },
+    { id: 'c_vpk_a',    label: 'VPK A',                     area: 'preschool' },
+    { id: 'c_vpk_b',    label: 'VPK B',                     area: 'preschool' },
+    { id: 'c_k',        label: 'Kindergarten',              area: 'elementary' },
+    { id: 'c_g1',       label: '1st Grade',                 area: 'elementary' },
+    { id: 'c_g2',       label: '2nd Grade',                 area: 'elementary' },
+    { id: 'c_g3',       label: '3rd Grade',                 area: 'elementary' },
+    { id: 'c_g4',       label: '4th Grade',                 area: 'elementary' },
+    { id: 'c_g5',       label: '5th Grade',                 area: 'elementary' },
+    { id: 'c_g6',       label: '6th Grade',                 area: 'elementary' },
+    { id: 'c_as_el_a',  label: 'Elementary Afterschool A',  area: 'elementary' },
+    { id: 'c_as_el_b',  label: 'Elementary Afterschool B',  area: 'elementary' },
+    { id: 'c_as_1yo',   label: 'Afterschool 1 Year Old',    area: 'preschool' },
+    { id: 'c_as_2yo',   label: 'Afterschool 2 Year Old',    area: 'preschool' },
+    { id: 'c_as_3yo',   label: 'Afterschool 3 Year Old',    area: 'preschool' },
+    { id: 'c_as_vpk',   label: 'Afterschool VPK AB',        area: 'preschool' }
+  ];
   var positions = [
     { id: 'pos_director',   label: 'Director',                   area: 'both' },
     { id: 'pos_lead_pre',   label: 'Lead Preschool Teacher',     area: 'preschool' },
@@ -181,6 +202,7 @@
         blocks: { am: ['07:30', '12:00'], pm: ['12:30', '15:30'], full: ['07:30', '15:30'] },
         demoToday: null
       },
+      classes: classes.map(function (c) { return Object.assign({}, c); }),
       positions: positions.map(function (p) { return Object.assign({}, p); }),
       locations: locations.map(function (l) { return Object.assign({}, l); }),
       teachers: teachers.map(function (t) { return Object.assign({}, t); }),
@@ -188,5 +210,5 @@
     };
   }
 
-  return { buildSeed: buildSeed, positions: positions, locations: locations, teachers: teachers, weekTemplate: week };
+  return { buildSeed: buildSeed, classes: classes, positions: positions, locations: locations, teachers: teachers, weekTemplate: week };
 });

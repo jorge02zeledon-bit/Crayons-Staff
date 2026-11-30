@@ -273,13 +273,14 @@
   }
 
   // ---------- Publishing ----------
-  var SNAPSHOT_FIELDS = ['teacherId', 'date', 'start', 'end', 'area', 'locationId', 'positionId', 'coveringForTeacherId', 'note'];
+  var SNAPSHOT_FIELDS = ['teacherId', 'date', 'start', 'end', 'area', 'locationId', 'positionId', 'coveringForTeacherId', 'note', 'classIds'];
 
-  function norm(v) { return v == null ? '' : String(v); }
+  // classIds is a list of class tags; everything else is a string. Lists compare as a sorted join.
+  function norm(v) { return v == null ? '' : Array.isArray(v) ? v.slice().sort().join(',') : String(v); }
 
   function snapshotOf(a, publishedAtIso) {
     var s = {};
-    SNAPSHOT_FIELDS.forEach(function (f) { s[f] = norm(a[f]); });
+    SNAPSHOT_FIELDS.forEach(function (f) { s[f] = Array.isArray(a[f]) ? a[f].slice() : norm(a[f]); });
     s.publishedAt = publishedAtIso;
     return s;
   }

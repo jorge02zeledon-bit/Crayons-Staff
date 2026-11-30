@@ -196,3 +196,17 @@ test('seed: one week, published except the deliberate draft, at least two cross-
   }
   for (const t of seed.teachers) { assert.ok(pos[t.usualPositionId]); if (t.usualLocationId) assert.ok(locs[t.usualLocationId]); }
 });
+
+test("class tags are part of the published snapshot", () => {
+  const a = { id: "x", teacherId: "t", date: "2026-11-30", start: "12:30", end: "15:30", area: "preschool", locationId: "l", positionId: "p", note: "", classIds: ["c_3yo", "c_vpk_a"] };
+  const [pub] = C.publishOne([a], "x", "2026-11-29T20:00:00");
+  assert.deepEqual(pub.published.classIds, ["c_3yo", "c_vpk_a"]);
+  assert.equal(C.publishState(pub), "published");
+  // Same tags in another order: unchanged. A different set: changed.
+  assert.equal(C.publishState({ ...pub, classIds: ["c_vpk_a", "c_3yo"] }), "published");
+  assert.equal(C.publishState({ ...pub, classIds: ["c_3yo"] }), "changed");
+  assert.deepEqual(C.teacherView(pub).classIds, ["c_3yo", "c_vpk_a"]);
+  // Shifts from before the feature have no classIds and compare clean.
+  const old = { ...a, classIds: undefined, published: { ...pub.published, classIds: "" } };
+  assert.equal(C.publishState(old), "published");
+});

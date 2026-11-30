@@ -42,6 +42,7 @@
     if (!st.settings.demoTime) st.settings.demoTime = '10:00';
     if (st.settings.showDemoPins === undefined) st.settings.showDemoPins = false;
     if (!st.settings.blocks) st.settings.blocks = { am: ['07:30', '12:00'], pm: ['12:30', '15:30'], full: ['07:30', '15:30'] };
+    if (!Array.isArray(st.classes)) st.classes = (Seed.classes || []).map(function (c) { return Object.assign({}, c); });
     return st;
   }
 
@@ -297,7 +298,7 @@
     var layer = document.getElementById('layer');
     var app = document.getElementById('app');
     var html = '';
-    if (ui.sheet) html += '<div class="scrim" data-action="close-sheet"></div>' + (ui.sheet.kind === 'assignment' ? sheetAssignment() : ui.sheet.kind === 'location' ? sheetLocation() : sheetTeacher());
+    if (ui.sheet) html += '<div class="scrim" data-action="close-sheet"></div>' + (ui.sheet.kind === 'assignment' ? sheetAssignment() : ui.sheet.kind === 'location' ? sheetLocation() : ui.sheet.kind === 'class' ? sheetClass() : sheetTeacher());
     if (ui.dialog) html += '<div class="scrim scrim-top" data-action="close-dialog"></div>' + viewDialog();
     layer.innerHTML = html;
     var open = !!(ui.sheet || ui.dialog);
@@ -550,7 +551,7 @@
         html += '<td class="' + (d === today ? 'is-today' : '') + '">' + cell.map(function (v) {
           var cov = C.coverage(t, v);
           var cls = cov.kind === 'cross' ? 'sc-cross' : v.area === 'preschool' ? 'sc-pre' : 'sc-el';
-          var inner = '<span class="sc-time tnum">' + esc(C.formatTime(v.start).replace(':00', '').replace(' ', '').toLowerCase()) + '–' + esc(C.formatTime(v.end).replace(':00', '').replace(' ', '').toLowerCase()) + '</span><span class="sc-what">' + esc(posLabel(v.positionId)) + '</span><span class="sc-where">' + esc(locName(v.locationId)) + (cov.kind === 'cross' ? ' · ' + esc(cov.short) : '') + '</span>' + (admin && v.state !== 'published' ? '<span class="sc-state">' + (v.state === 'draft' ? 'draft' : 'changed') + '</span>' : '');
+          var inner = '<span class="sc-time tnum">' + esc(C.formatTime(v.start).replace(':00', '').replace(' ', '').toLowerCase()) + '–' + esc(C.formatTime(v.end).replace(':00', '').replace(' ', '').toLowerCase()) + '</span><span class="sc-what">' + esc(posLabel(v.positionId)) + '</span><span class="sc-where">' + esc(locName(v.locationId)) + (cov.kind === 'cross' ? ' · ' + esc(cov.short) : '') + '</span>' + (classSentence(v) ? '<span class="sc-classes">' + esc(classSentence(v)) + '</span>' : '') + (admin && v.state !== 'published' ? '<span class="sc-state">' + (v.state === 'draft' ? 'draft' : 'changed') + '</span>' : '');
           return admin ? '<button type="button" class="shiftchip ' + cls + '" data-action="edit-assignment" data-id="' + esc(v.id) + '">' + inner + '</button>' : '<span class="shiftchip ' + cls + '">' + inner + '</span>';
         }).join('') + (admin && !cell.length ? '<button type="button" class="sg-add" data-action="new-assignment" data-date="' + d + '" data-teacher="' + esc(t.id) + '" aria-label="Add a shift for ' + esc(t.name) + ' on ' + esc(C.formatDate(d, 'short')) + '">' + ICON.plus + '</button>' : '') + '</td>';
       });
@@ -600,6 +601,17 @@
       return esc(teacherName(x.assignment.teacherId)) + ', ' + esc(posLabel(x.assignment.positionId)) + (partial ? ' (' + esc(C.formatRange(x.start, x.end)) + ')' : '');
     }).join(' · ') + '</p>';
   }
+  function K() { return C.indexBy(state.classes || []); }
+  function classLabel(id) { var c = K()[id]; return c ? c.label : ''; }
+  function classList(v) { return (Array.isArray(v && v.classIds) ? v.classIds : []).filter(function (id) { return !!K()[id]; }); }
+  // "Classes: 3 Year Old, VPK A" as small tags. Empty string when the shift has no classes.
+  function classTags(v, opts) {
+    opts = opts || {};
+    var ids = classList(v); if (!ids.length) return '';
+    return '<span class="class-tags' + (opts.cls ? ' ' + opts.cls : '') + '">' + (opts.label === false ? '' : '<span class="class-tags-label">' + (opts.label || 'Classes') + '</span>') +
+      ids.map(function (id) { var c = K()[id]; return '<span class="class-tag ' + (c.area === 'preschool' ? 'ct-pre' : c.area === 'elementary' ? 'ct-el' : '') + '">' + esc(c.label) + '</span>'; }).join('') + '</span>';
+  }
+  function classSentence(v) { var ids = classList(v); return ids.length ? ids.map(classLabel).join(', ') : ''; }
   function positionLine(v) {
     var cf = v.coveringForTeacherId && T()[v.coveringForTeacherId];
     return esc(posLabel(v.positionId)) + (cf ? ' <span class="covering-for">· covering for ' + esc(cf.name) + '</span>' : '');
@@ -626,6 +638,7 @@
     return '<p class="sr-only">' + esc(C.relativeDayLabel(v.date, today)) + ', ' + esc(C.formatRange(v.start, v.end)) + '. ' + esc(C.coverageLabel(cov, v.date === today)) + '. ' +
       esc(locName(v.locationId)) + (locDetail(v.locationId) ? ', ' + esc(locDetail(v.locationId)) : '') + '. Position: ' + esc(posLabel(v.positionId)) +
       (v.coveringForTeacherId && T()[v.coveringForTeacherId] ? ', covering for ' + esc(teacherName(v.coveringForTeacherId)) : '') + '. ' +
+      (classSentence(v) ? 'Classes: ' + esc(classSentence(v)) + '. ' : '') +
       (w.length ? 'With you: ' + w.map(function (x) { return esc(teacherName(x.assignment.teacherId)); }).join(', ') + '. ' : '') +
       (v.note ? 'Note from ' + esc(adminFirst()) + ': ' + esc(v.note) : '') + '</p>';
   }
@@ -643,6 +656,7 @@
       '<h3 class="where">' + esc(locName(v.locationId)) + '</h3>' +
       (locDetail(v.locationId) ? '<p class="where-detail">' + esc(locDetail(v.locationId)) + '</p>' : '') +
       '<p class="position">' + positionLine(v) + '</p>' +
+      classTags(v, { cls: 'class-tags-card' }) +
       '<p class="when tnum">' + timeEl(v) + (opts.compact ? '' : ' <span class="sep">·</span> ' + timeSuffix(v, today)) + '</p>' +
       (opts.compact ? '' : withYouLine(v, everyone)) +
       (v.note ? '<blockquote class="note"><span class="note-label">From ' + esc(adminFirst()) + '</span>' + esc(v.note) + '</blockquote>' : '') +
@@ -667,6 +681,7 @@
     var w = C.withYou(v, everyone);
     var inner = '<div class="row-top"><span class="row-time tnum">' + timeEl(v) + '</span>' + (isCross ? coverageBadge(cov) : areaBadge(v.area)) + '</div>' +
       '<p class="row-main"><span class="row-where">' + esc(locName(v.locationId)) + '</span> <span class="row-position">· ' + positionLine(v) + '</span></p>' +
+      classTags(v, { label: false }) +
       ((cov.kind === 'different-position' || v.note || preview) ? '<div class="row-badges">' + (cov.kind === 'different-position' ? coverageBadge(cov) : '') + (v.note ? '<span class="badge">' + ICON.note + 'Note</span>' : '') + (preview ? stateBadge(v.state) : '') + '</div>' : '');
     return '<details class="row ' + areaCls + (isCross ? ' is-cross' : '') + '"><summary>' + inner + '<span class="row-more">Details</span></summary>' +
       '<div class="row-detail">' +
@@ -782,6 +797,7 @@
       '<span class="a-time tnum">' + esc(C.formatRange(a.start, a.end)) + '</span>' +
       '<span class="a-what"><strong>' + esc(locName(a.locationId)) + '</strong> · ' + positionLine(a) + '</span>' +
       '<span class="a-badges">' + areaBadge(a.area) + coverageBadge(cov) + (st !== 'published' ? stateBadge(st) : '') + '</span>' +
+      classTags(a, { label: false }) +
       (a.note ? '<span class="a-note">' + esc(a.note.length > 90 ? a.note.slice(0, 88) + '…' : a.note) + '</span>' : '') +
       (conflictsWith ? '<span class="a-conflict">' + ICON.warn + ' Overlaps ' + conflictsWith.map(function (o) { return C.formatRange(o.start, o.end) + ' · ' + locName(o.locationId); }).map(esc).join('; ') + '</span>' : '') +
       '</span></button>';
@@ -846,11 +862,65 @@
           '<div><div class="s-name">' + esc(l.name) + '</div><div class="s-sub">' + esc(areaName[l.area] || l.area) + (l.detail ? ' \u00b7 ' + esc(l.detail) : '') + '</div></div>' +
           '<div class="s-actions"><button class="btn btn-sm btn-outline" type="button" data-action="edit-location" data-id="' + esc(l.id) + '">Edit</button></div></div>';
       }).join('') + '</div></section>';
+    html += viewClassesSection();
     html += logoutFooter() + adminTabs('admin-staff');
     return html;
   }
 
   // ---------------------------------------------------------------- location editor sheet
+  function viewClassesSection() {
+    var used = {};
+    state.assignments.forEach(function (a) { classList(a).forEach(function (id) { used[id] = (used[id] || 0) + 1; }); classList(a.published).forEach(function (id) { used[id] = (used[id] || 0) + 1; }); });
+    return '<section class="section" id="classes"><div class="section-head"><h2 class="eyebrow">Classes</h2><button class="btn btn-sm btn-outline" type="button" data-action="new-class">' + ICON.plus + 'Add a class</button></div>' +
+      '<p class="section-sub" style="margin-bottom:10px">Tag any shift with the class or classes the person is actually covering. These are the choices.</p>' +
+      '<div class="chips class-chips">' + (state.classes || []).map(function (c) {
+        return '<button type="button" class="chip ' + (c.area === 'preschool' ? 'chip-pre' : c.area === 'elementary' ? 'chip-el' : '') + '" data-action="edit-class" data-id="' + esc(c.id) + '" aria-label="Edit ' + esc(c.label) + '">' + esc(c.label) + (used[c.id] ? ' <span class="muted tnum">' + used[c.id] + '</span>' : '') + '</button>';
+      }).join('') + '</div><p class="hint">Tap a class to rename or remove it. The small number is how many shifts use it.</p></section>';
+  }
+  function openClassEditor(c) {
+    var model = c ? Object.assign({}, c) : { id: null, label: '', area: 'preschool' };
+    rememberFocus();
+    ui.sheet = { kind: 'class', model: model, errors: [], isNew: !c };
+    renderLayer();
+  }
+  function sheetClass() {
+    var s = ui.sheet, m = s.model;
+    var used = m.id ? state.assignments.filter(function (a) { return classList(a).indexOf(m.id) >= 0 || classList(a.published).indexOf(m.id) >= 0; }).length : 0;
+    function seg(value, label, cls) { return '<label class="' + (cls || '') + (m.area === value ? ' is-checked' : '') + '"><input type="radio" name="area" value="' + value + '"' + (m.area === value ? ' checked' : '') + '><span>' + label + '</span></label>'; }
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><div class="grab"></div>' +
+      '<div class="sheet-head"><h2 id="sheet-title">' + (s.isNew ? 'Add a class' : 'Edit ' + esc(m.label)) + '</h2><button class="btn btn-sm btn-ghost" type="button" data-action="close-sheet">Cancel</button></div>' +
+      '<form data-form="class" id="class-form" novalidate>' +
+      (s.errors.length ? '<div class="errors" role="alert"><ul>' + s.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>' : '') +
+      '<div class="field"><label for="c-label">Class name</label><input class="input" id="c-label" name="label" value="' + esc(m.label) + '" autofocus autocomplete="off" placeholder="VPK A"></div>' +
+      '<div class="field"><span class="label" id="c-area-label">Which area</span><div class="seg" role="radiogroup" aria-labelledby="c-area-label">' +
+      seg('preschool', ICON.blocks + 'Preschool', 'seg-pre') + seg('elementary', ICON.book + 'Elementary', 'seg-el') + '</div><p class="hint">Only decides which classes are listed first when tagging a shift.</p></div>' +
+      '<div class="sheet-actions"><button class="btn btn-primary btn-block" type="submit">' + (s.isNew ? 'Add class' : 'Save') + '</button>' +
+      (s.isNew ? '' : (used ? '<p class="hint" style="text-align:center">' + esc(m.label) + ' is tagged on ' + used + ' shift' + (used === 1 ? '' : 's') + ', so it cannot be removed. Renaming it updates those shifts.</p>'
+        : '<button class="btn btn-danger btn-block" type="button" data-action="delete-class" data-id="' + esc(m.id) + '">Remove this class</button>')) +
+      '</div></form></div>';
+  }
+  function saveClass() {
+    var fd = new FormData(document.getElementById('class-form'));
+    var m = Object.assign({}, ui.sheet.model);
+    m.label = String(fd.get('label') || '').trim();
+    m.area = fd.get('area') ? String(fd.get('area')) : 'preschool';
+    var errors = [];
+    if (!m.label) errors.push('Enter a name for the class.');
+    if ((state.classes || []).some(function (c) { return c.id !== m.id && c.label.toLowerCase() === m.label.toLowerCase(); })) errors.push('There is already a class called ' + m.label + '.');
+    if (errors.length) { ui.sheet.errors = errors; ui.sheet.model = m; ui.sheet.keepFocus = true; renderLayer(); return; }
+    if (!state.classes) state.classes = [];
+    if (!m.id) { m.id = C.newId('c'); state.classes.push(m); }
+    else { var i = state.classes.findIndex(function (c) { return c.id === m.id; }); if (i >= 0) state.classes[i] = m; }
+    markEdited(); save(); ui.sheet = null; render(); toast(m.label + ' saved.');
+  }
+  function deleteClass(id) {
+    var c = K()[id]; if (!c) return;
+    if (state.assignments.some(function (a) { return classList(a).indexOf(id) >= 0 || classList(a.published).indexOf(id) >= 0; })) { toast(c.label + ' is still tagged on shifts.'); return; }
+    confirmDialog({
+      title: 'Remove ' + c.label + '?', body: 'It will no longer be offered when tagging a shift. This cannot be undone.', confirmLabel: 'Remove', danger: true,
+      onConfirm: function () { state.classes = state.classes.filter(function (x) { return x.id !== id; }); markEdited(); save(); ui.sheet = null; ui.dialog = null; render(); toast(c.label + ' removed.'); }
+    });
+  }
   function openLocationEditor(l) {
     var model = l ? Object.assign({}, l) : { id: null, name: '', area: 'preschool', detail: '' };
     rememberFocus();
@@ -919,6 +989,7 @@
       '<a class="btn btn-outline" href="#admin-staff" data-action="nav" data-route="admin-staff">' + ICON.people + 'Staff list</a>' +
       '<button class="btn btn-outline" type="button" data-action="go-rooms">' + ICON.pin + 'Rooms & classrooms</button>' +
       '<button class="btn btn-outline" type="button" data-action="new-location-from-menu">' + ICON.plus + 'Add a classroom</button>' +
+      '<button class="btn btn-outline" type="button" data-action="go-classes">' + ICON.people + 'Classes (for tagging shifts)</button>' +
       '<p class="hint">Rooms appear on every shift and on each teacher\u2019s card. Add one for each classroom, then set each person\u2019s usual room on the staff list.</p></div>';
     html += '<div class="card menu-card section"><h2>Break clock</h2>' +
       '<a class="btn btn-outline" href="/admin/hours">' + ICON.clock + 'Hours worked</a>' +
@@ -957,7 +1028,7 @@
       var full = blocks.full || ['07:30', '15:30'];
       model = {
         id: null, teacherId: defaults.teacherId || '', date: defaults.date || ui.adminDay || todayISO(), start: full[0], end: full[1],
-        area: loc && loc.area !== 'shared' ? loc.area : '', locationId: defaults.locationId || '', positionId: '', coveringForTeacherId: '', note: ''
+        area: loc && loc.area !== 'shared' ? loc.area : '', locationId: defaults.locationId || '', positionId: '', coveringForTeacherId: '', note: '', classIds: []
       };
     }
     rememberFocus();
@@ -1002,6 +1073,16 @@
       return '<button type="button" class="chip' + (active ? ' is-active' : '') + '" data-action="set-block" data-start="' + b[0] + '" data-end="' + b[1] + '" aria-pressed="' + active + '">' + d[1] + ' <span class="muted tnum">' + esc(C.formatTime(b[0]).replace(':00', '')) + '–' + esc(C.formatTime(b[1]).replace(':00', '')) + '</span></button>';
     }).join('') + '</div>';
   }
+  function classChips(m) {
+    var chosen = classList(m);
+    var list = (state.classes || []).slice();
+    // Classes in this shift's area first, then the rest, so the likely ones are on top.
+    list.sort(function (a, b) { var ia = a.area === m.area ? 0 : 1, ib = b.area === m.area ? 0 : 1; return ia - ib; });
+    return '<div class="chips class-chips" role="group" aria-labelledby="f-classes-label">' + list.map(function (c) {
+      var on = chosen.indexOf(c.id) >= 0;
+      return '<label class="chip chip-check' + (on ? ' is-active' : '') + (c.area === 'preschool' ? ' chip-pre' : ' chip-el') + '"><input type="checkbox" name="classIds" value="' + esc(c.id) + '"' + (on ? ' checked' : '') + '><span>' + esc(c.label) + '</span></label>';
+    }).join('') + (list.length ? '' : '<span class="muted">No classes yet. Add them under Staff & rooms.</span>') + '</div>';
+  }
   function reassignList(m) {
     var others = activeTeachers().filter(function (t) { return t.id !== m.teacherId; });
     var candidate = { id: m.id, date: m.date, start: m.start, end: m.end };
@@ -1036,6 +1117,8 @@
       '<p class="hint" id="f-area-hint"></p></div>' +
       '<div class="field"><label for="f-location">Room or location</label><select class="select" id="f-location" name="locationId">' + locationOptions(m.area, m.locationId) + '</select></div>' +
       '<div class="field"><label for="f-position">Position for this shift</label><select class="select" id="f-position" name="positionId">' + positionOptions(m.area, m.positionId) + '</select><p class="hint">Set separately from the person’s usual role. The teacher sees exactly this label.</p></div>' +
+      '<div class="field"><span class="label" id="f-classes-label">Classes covered during this shift (optional)</span>' + classChips(m) +
+      '<p class="hint">Tap every class this person is actually with, for example a 4-year-old teacher covering a mixed 3s and 4s group. Shows on their card and on the team grid.</p></div>' +
       '<div class="field"><label for="f-covering">Covering for (optional)</label><select class="select" id="f-covering" name="coveringForTeacherId"><option value="">Nobody in particular</option>' +
       optionList(state.teachers.filter(function (t) { return t.id !== m.teacherId; }), m.coveringForTeacherId, function (t) { return t.name; }) + '</select><p class="hint">Shows as “covering for David Ortiz” on the card. Keep the reason in the note, if at all.</p></div>' +
       '<div class="field"><label for="f-note">Note to the teacher (optional)</label><textarea class="input" id="f-note" name="note" placeholder="What should they know? Where the lesson plans are, who else is in the room, who runs dismissal.">' + esc(m.note || '') + '</textarea></div>' +
@@ -1058,6 +1141,7 @@
     });
     m.area = fd.get('area') ? String(fd.get('area')) : '';
     m.note = (m.note || '').trim();
+    m.classIds = fd.getAll('classIds').map(String).filter(function (id) { return !!K()[id]; });
     return m;
   }
   // Live parts of the editor: dependent selects, conflict warning, preview card.
@@ -1088,7 +1172,7 @@
     }
     var dateLabel = f.querySelector('#f-date-label'); if (dateLabel) dateLabel.textContent = C.isValidISODate(m.date) ? C.formatDate(m.date, 'long') : '';
     // Block chips reflect the current times.
-    f.querySelectorAll('.chip').forEach(function (ch) {
+    f.querySelectorAll('.chip[data-action=set-block]').forEach(function (ch) {
       var on = ch.getAttribute('data-start') === m.start && ch.getAttribute('data-end') === m.end;
       ch.classList.toggle('is-active', on); ch.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -1388,6 +1472,10 @@
       }
       case 'new-teacher': openTeacherEditor(null); break;
       case 'new-location': openLocationEditor(null); break;
+      case 'new-class': openClassEditor(null); break;
+      case 'edit-class': openClassEditor(K()[el.getAttribute('data-id')]); break;
+      case 'delete-class': deleteClass(el.getAttribute('data-id')); break;
+      case 'go-classes': e.preventDefault(); ui.sheet = null; ui.dialog = null; go('admin-staff'); setTimeout(function () { var r = document.getElementById('classes'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); break;
       case 'go-rooms': e.preventDefault(); ui.sheet = null; ui.dialog = null; go('admin-staff'); setTimeout(function () { var r = document.getElementById('rooms'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); break;
       case 'new-location-from-menu': ui.sheet = null; ui.dialog = null; go('admin-staff'); openLocationEditor(null); break;
       case 'edit-location': openLocationEditor(L()[el.getAttribute('data-id')]); break;
@@ -1411,6 +1499,7 @@
     else if (kind === 'assignment') saveAssignment(e.submitter && e.submitter.getAttribute('data-publish') === '1');
     else if (kind === 'teacher') saveTeacher();
     else if (kind === 'location') saveLocation();
+    else if (kind === 'class') saveClass();
     else if (kind === 'settings') {
       var fd = new FormData(f);
       state.settings.schoolName = String(fd.get('schoolName') || '').trim() || state.settings.schoolName;
@@ -1426,6 +1515,7 @@
   });
   document.addEventListener('change', function (e) {
     var seg = e.target.closest('.seg'); if (seg) syncSegmented(seg);
+    var chip = e.target.closest('label.chip-check'); if (chip && e.target.type === 'checkbox') chip.classList.toggle('is-active', e.target.checked);
     if (e.target.closest('#editor-form')) { updateEditorLive(e.target.name); return; }
     var key = e.target.getAttribute && e.target.getAttribute('data-change');
     if (key === 'login-person') { ui.loginPerson = e.target.value || null; ui.loginError = ''; render(); var pinEl = document.getElementById('pin') || document.getElementById('master'); focusEl(pinEl); return; }

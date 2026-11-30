@@ -574,3 +574,19 @@ body:has(.login) { background: #fff; }
 
 /* ---------- Bottom log-out ---------- */
 .logout-foot { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+/* Class tags on a shift (who the person is actually covering) */
+.class-tags { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 2px; }
+.class-tags-card { display: flex; margin: 2px 0 8px; }
+.class-tags-label { font-size: 12px; font-weight: 700; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-right: 2px; }
+.class-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 10px; border-radius: 999px; font-family: var(--font-display); font-weight: 700; font-size: 13px; background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--fg); }
+.class-tag.ct-pre { background: var(--pre-soft); color: var(--pre); border-color: transparent; }
+.class-tag.ct-el { background: var(--el-soft); color: var(--el); border-color: transparent; }
+.sc-classes { display: block; font-size: 11px; font-weight: 600; opacity: 0.9; margin-top: 2px; }
+.chip-check { display: inline-flex; align-items: center; cursor: pointer; position: relative; }
+.chip-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip-check:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip.chip-pre.is-active { background: var(--pre-soft); border-color: var(--pre); color: var(--pre); }
+.chip.chip-el.is-active { background: var(--el-soft); border-color: var(--el); color: var(--el); }
+.class-chips { margin-top: 6px; }
+.arow .class-tags, .row .class-tags { margin: 4px 0 0; }

@@ -105,6 +105,9 @@ await page.locator("label.seg-el").click(); // Dana works in both areas, so pick
 await page.locator(".chip", { hasText: "Afternoon" }).click();
 await page.selectOption("#f-location", "loc_office");
 await page.selectOption("#f-position", "pos_office");
+await page.locator("#editor-form label.chip-check", { hasText: "3 Year Old" }).first().click();
+await page.locator("#editor-form label.chip-check", { hasText: "VPK A" }).first().click();
+check((await page.locator("#editor-form label.chip-check.is-active").count()) === 2, "two classes tagged on the shift");
 await page.locator(".sheet button[type=submit]", { hasText: "publish now" }).click();
 await page.waitForTimeout(800);
 const afterCount = await page.evaluate(() => window.__staffSchedule.getState().assignments.length);
@@ -113,7 +116,23 @@ await page.reload();
 await page.waitForSelector(".day-tabs");
 const reloaded = await page.evaluate(() => window.__staffSchedule.getState().assignments.length);
 check(reloaded === afterCount, "shift persisted on the server after reload (got " + reloaded + ")");
+const tagged = await page.evaluate(() => { const st = window.__staffSchedule.getState(); const a = st.assignments.find((x) => x.classIds && x.classIds.length === 2); return a ? { live: a.classIds.slice().sort(), pub: a.published && a.published.classIds } : null; });
+check(tagged && tagged.live.join() === "c_3yo,c_vpk_a" && Array.isArray(tagged.pub) && tagged.pub.length === 2, "class tags saved and published");
+await page.locator(".tab", { hasText: "Dash" }).click();
+await page.waitForSelector(".sgrid");
+check((await text(".sgrid")).includes("3 Year Old, VPK A"), "team grid shows the class tags");
 await shot("03-admin-week");
+
+console.log("[Admin: class list]");
+await page.locator(".tab", { hasText: "Staff" }).click();
+await page.waitForSelector("#classes");
+check((await page.locator("#classes button.chip").count()) === 18, "eighteen classes to choose from");
+await page.locator("#classes button", { hasText: "Add a class" }).click();
+await page.waitForSelector("#class-form");
+await page.fill("#c-label", "VPK C");
+await page.locator("#class-form button[type=submit]").click();
+await page.waitForTimeout(500);
+check((await text("#classes")).includes("VPK C"), "new class added");
 
 console.log("[Admin: add a classroom from the menu]");
 await page.locator(".tab", { hasText: "Menu" }).click();
