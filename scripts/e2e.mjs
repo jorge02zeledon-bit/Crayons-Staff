@@ -115,11 +115,31 @@ const reloaded = await page.evaluate(() => window.__staffSchedule.getState().ass
 check(reloaded === afterCount, "shift persisted on the server after reload (got " + reloaded + ")");
 await shot("03-admin-week");
 
+console.log("[Admin: remove a person who left]");
+await page.locator(".tab", { hasText: "Staff" }).click();
+await page.waitForSelector(".staff-list");
+const staffBefore = await page.locator(".staff-row").count();
+const alexShifts = await page.evaluate(() => window.__staffSchedule.getState().assignments.filter((a) => a.teacherId === "t_alex").length);
+check(alexShifts > 0, "Alex has shifts before removal (" + alexShifts + ")");
+check((await page.locator("button[aria-label='Remove Dana Reyes']").count()) === 0, "no Remove button for the signed-in admin");
+await page.locator("button[aria-label='Remove Alex Rivera']").click();
+await page.waitForSelector(".dialog");
+t = await text(".dialog");
+check(/shifts? on the schedule will be removed too/.test(t), "confirmation mentions the shifts");
+await page.locator(".dialog button", { hasText: "Remove Alex" }).click();
+await page.waitForTimeout(800);
+const staffAfter = await page.locator(".staff-row").count();
+const alexAfter = await page.evaluate(() => { const st = window.__staffSchedule.getState(); return { t: st.teachers.some((x) => x.id === "t_alex"), a: st.assignments.filter((a) => a.teacherId === "t_alex").length, f: st.settings.formerStaff && st.settings.formerStaff.t_alex }; });
+check(staffAfter === staffBefore - 1 && !alexAfter.t && alexAfter.a === 0 && alexAfter.f === "Alex Rivera", "Alex removed with shifts, name kept for the hours report");
+await page.reload();
+await page.waitForSelector(".staff-list");
+check(!(await text(".staff-list.section")).includes("Alex Rivera"), "removal persisted on the server");
+
 console.log("[Admin: badges and hours]");
 await page.goto(base + "/admin/badges");
 await page.waitForSelector(".badge-card");
 const badgeCount = await page.locator(".badge-card").count();
-check(badgeCount >= 8, "badge per person (" + badgeCount + ")");
+check(badgeCount >= 7, "badge per person (" + badgeCount + ")");
 const mariaCode = await page.locator(".badge-card", { hasText: "Maria Lopez" }).locator(".bcode").innerText();
 check(/^[A-Z2-9]{8}$/.test(mariaCode), "badge code format " + mariaCode);
 await shot("04-badges");

@@ -834,7 +834,8 @@
         '<div><div class="s-name">' + esc(t.name) + (t.role === 'admin' ? ' <span class="badge">Admin</span>' : '') + (t.active === false ? ' <span class="badge">Inactive</span>' : '') + '</div>' +
         '<div class="s-sub">Usually ' + esc(usualAreaWord(t)) + ' · ' + esc(posLabel(t.usualPositionId)) + (t.usualLocationId ? ' · ' + esc(locName(t.usualLocationId)) : '') + '</div></div>' +
         '<div class="s-actions"><button class="btn btn-sm btn-outline" type="button" data-action="edit-teacher" data-id="' + esc(t.id) + '">Edit</button>' +
-        '<a class="btn btn-sm btn-ghost" href="#preview-' + esc(t.id) + '" data-action="nav" data-route="preview-' + esc(t.id) + '">View as</a></div></div>';
+        '<a class="btn btn-sm btn-ghost" href="#preview-' + esc(t.id) + '" data-action="nav" data-route="preview-' + esc(t.id) + '">View as</a>' +
+        (session && session.teacherId === t.id ? '' : '<button class="btn btn-sm btn-danger" type="button" data-action="delete-teacher" data-id="' + esc(t.id) + '" aria-label="Remove ' + esc(t.name) + '">Remove</button>') + '</div></div>';
     }).join('') + '</div>';
     var areaName = { preschool: 'Preschool', elementary: 'Elementary', shared: 'Shared' };
     html += '<section class="section"><div class="section-head"><h2 class="eyebrow">Rooms & locations</h2><button class="btn btn-sm btn-outline" type="button" data-action="new-location">' + ICON.plus + 'Add a room</button></div>' +
@@ -1226,8 +1227,8 @@
       '<div class="field"><span class="label" id="t-role-label">Role</span><div class="seg" role="radiogroup" aria-labelledby="t-role-label">' + seg('role', 'teacher', 'Teacher') + seg('role', 'admin', 'Admin') + '</div></div></div>' +
       '<label class="check"><input type="checkbox" name="active"' + (m.active !== false ? ' checked' : '') + '> Active (can log in and be scheduled)</label>' +
       '<div class="sheet-actions"><button class="btn btn-primary btn-block" type="submit">' + (s.isNew ? 'Add person' : 'Save') + '</button>' +
-      (s.isNew || isSelf ? '' : (shiftCount ? '<p class="hint" style="text-align:center">' + esc(C.firstName(m.name)) + ' has ' + shiftCount + ' shift' + (shiftCount === 1 ? '' : 's') + ' on the schedule. Remove those first, or mark them inactive.</p>'
-        : '<button class="btn btn-danger btn-block" type="button" data-action="delete-teacher" data-id="' + esc(m.id) + '">Remove ' + esc(C.firstName(m.name)) + '</button>')) +
+      (s.isNew || isSelf ? '' : '<button class="btn btn-danger btn-block" type="button" data-action="delete-teacher" data-id="' + esc(m.id) + '">Remove ' + esc(C.firstName(m.name)) + '</button>' +
+        (shiftCount ? '<p class="hint" style="text-align:center">' + esc(C.firstName(m.name)) + ' has ' + shiftCount + ' shift' + (shiftCount === 1 ? '' : 's') + ' on the schedule; removing them takes those off too. To keep the shifts for now, untick Active instead.</p>' : '')) +
       '</div></form></div>';
   }
   function saveTeacher() {
@@ -1255,10 +1256,23 @@
   }
   function deleteTeacher(id) {
     var t = T()[id]; if (!t) return;
-    if (C.assignmentsReferencing(id, state.assignments).length) { toast(C.firstName(t.name) + ' is still on the schedule. Remove those shifts first.'); return; }
+    if (session && session.teacherId === id) { toast('You cannot remove yourself while logged in.'); return; }
+    var shifts = C.assignmentsReferencing(id, state.assignments).length;
     confirmDialog({
-      title: 'Remove ' + t.name + '?', body: 'They will no longer be able to log in. This cannot be undone.', confirmLabel: 'Remove', danger: true,
-      onConfirm: function () { state.teachers = state.teachers.filter(function (x) { return x.id !== id; }); markEdited(); save(); ui.sheet = null; ui.dialog = null; render(); toast(t.name + ' removed.'); }
+      title: 'Remove ' + t.name + '?',
+      body: 'They will no longer be able to log in, and their badge stops working at the kiosk.' +
+        (shifts ? ' Their ' + shifts + ' shift' + (shifts === 1 ? '' : 's') + ' on the schedule will be removed too.' : '') +
+        ' Hours already recorded stay on the Hours report. This cannot be undone.',
+      confirmLabel: 'Remove ' + C.firstName(t.name), danger: true,
+      onConfirm: function () {
+        state.teachers = state.teachers.filter(function (x) { return x.id !== id; });
+        state.assignments = state.assignments.filter(function (a) { return a.teacherId !== id; });
+        state.assignments.forEach(function (a) { if (a.coveringForTeacherId === id) a.coveringForTeacherId = null; if (a.published && a.published.coveringForTeacherId === id) a.published.coveringForTeacherId = null; });
+        // Keep the name so past punches on the Hours report still read as a person.
+        if (!state.settings.formerStaff || typeof state.settings.formerStaff !== 'object') state.settings.formerStaff = {};
+        state.settings.formerStaff[id] = t.name;
+        markEdited(); save(); ui.sheet = null; ui.dialog = null; render(); toast(t.name + ' removed.');
+      }
     });
   }
 

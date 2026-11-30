@@ -15,7 +15,7 @@ export type Teacher = {
 };
 export type ScheduleState = {
   version: number; seedVersion?: number; seededWeekStart?: string; userEdited?: boolean;
-  settings: Record<string, unknown> & { schoolName: string; adminName: string; adminPhone?: string; adminContact?: string; showDemoPins?: boolean };
+  settings: Record<string, unknown> & { schoolName: string; adminName: string; adminPhone?: string; adminContact?: string; showDemoPins?: boolean; formerStaff?: Record<string, string> };
   positions: { id: string; label: string; area: string }[];
   locations: { id: string; name: string; area: string; detail?: string }[];
   teachers: Teacher[];

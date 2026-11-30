@@ -20,7 +20,8 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
   const from = isISODate(sp.from) ? sp.from : weekStart(today);
   const to = isISODate(sp.to) ? sp.to : today;
   const state = await loadState();
-  const names = new Map(state.teachers.map((t) => [t.id, t.name]));
+  const former = Object.entries(state.settings.formerStaff || {}).map(([id, name]) => [id, `${name} (former staff)`] as [string, string]);
+  const names = new Map<string, string>([...former, ...state.teachers.map((t) => [t.id, t.name] as [string, string])]);
   const punches = (await punchesBetween(from, to)).filter((p) => !sp.who || p.teacherId === sp.who);
   const people = groupByPerson(punches, SCHOOL_TZ).sort((a, b) => (names.get(a.teacherId) || "").localeCompare(names.get(b.teacherId) || ""));
   const totalWorked = people.reduce((n, p) => n + p.workedMin, 0);
