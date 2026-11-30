@@ -210,3 +210,26 @@ test("class tags are part of the published snapshot", () => {
   const old = { ...a, classIds: undefined, published: { ...pub.published, classIds: "" } };
   assert.equal(C.publishState(old), "published");
 });
+
+
+test("repeat: weekday dates after the start, through the end date", () => {
+  // 2026-11-30 is a Monday.
+  const d = C.repeatDates("2026-11-30", "2026-12-11", [1, 2, 3, 4, 5]);
+  assert.deepEqual(d, ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]);
+  assert.deepEqual(C.repeatDates("2026-11-30", "2026-12-11", [1]), ["2026-12-07"]);
+  assert.deepEqual(C.repeatDates("2026-11-30", "2026-11-30", [1, 2, 3, 4, 5]), []);
+  assert.deepEqual(C.repeatDates("bad", "2026-12-11", [1]), []);
+  assert.equal(C.schoolYearEnd("2026-11-30"), "2027-06-30");
+  assert.equal(C.schoolYearEnd("2027-03-02"), "2027-06-30");
+  assert.equal(C.schoolYearEnd("2027-07-15"), "2028-06-30");
+});
+
+test("repeat: copies skip slots the person already has and share a series", () => {
+  const model = { id: "a1", teacherId: "t", date: "2026-11-30", start: "08:00", end: "15:00", area: "elementary", locationId: "l", positionId: "p", note: "", classIds: ["c_g1"], repeat: { days: [1], until: "x" } };
+  const existing = [{ id: "e", teacherId: "t", date: "2026-12-07", start: "08:00", end: "15:00" }];
+  const copies = C.expandRepeat(model, ["2026-12-01", "2026-12-07", "2026-12-08"], existing, "s1");
+  assert.deepEqual(copies.map((c) => c.date), ["2026-12-01", "2026-12-08"]);
+  assert.ok(copies.every((c) => c.seriesId === "s1" && c.published === null && c.id !== "a1" && !("repeat" in c)));
+  copies[0].classIds.push("c_g2");
+  assert.deepEqual(model.classIds, ["c_g1"], "class list is not shared between copies");
+});

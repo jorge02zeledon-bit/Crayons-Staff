@@ -111,10 +111,18 @@ await page.selectOption("#f-position", "pos_office");
 await page.locator("#editor-form label.chip-check", { hasText: "3 Year Old" }).first().click();
 await page.locator("#editor-form label.chip-check", { hasText: "VPK A" }).first().click();
 check((await page.locator("#editor-form label.chip-check.is-active").count()) === 2, "two classes tagged on the shift");
+await page.locator("button", { hasText: "all school year" }).click();
+await page.waitForTimeout(200);
+check((await page.locator("#editor-form input[name=repeatDays]:checked").count()) === 5, "Mon-Fri selected for the repeat");
+const repeatHint = await text("#repeat-count");
+const repeatN = Number((repeatHint.match(/Adds (\d+) more/) || [0, 0])[1]);
+check(repeatN > 20, "repeat preview counts the school year: " + repeatHint.slice(0, 60));
 await page.locator(".sheet button[type=submit]", { hasText: "publish now" }).click();
 await page.waitForTimeout(800);
 const afterCount = await page.evaluate(() => window.__staffSchedule.getState().assignments.length);
-check(afterCount === beforeCount + 1, "shift added in the browser");
+check(afterCount === beforeCount + 1 + repeatN, "shift plus its repeats added (" + (afterCount - beforeCount) + ")");
+const series = await page.evaluate(() => { const st = window.__staffSchedule.getState(); const mine = st.assignments.filter((a) => a.seriesId); const ids = new Set(mine.map((a) => a.seriesId)); return { n: mine.length, series: ids.size, published: mine.filter((a) => a.published).length, dows: new Set(mine.map((a) => new Date(a.date + "T12:00:00").getDay())).size }; });
+check(series.series === 1 && series.n === repeatN + 1 && series.published === series.n && series.dows === 5, "copies share one series, are published, and fall on weekdays");
 await page.reload();
 await page.waitForSelector(".day-tabs");
 const reloaded = await page.evaluate(() => window.__staffSchedule.getState().assignments.length);
@@ -125,6 +133,26 @@ await page.locator(".tab", { hasText: "Dash" }).click();
 await page.waitForSelector(".sgrid");
 check((await text(".sgrid")).includes("3 Year Old, VPK A"), "team grid shows the class tags");
 await shot("03-admin-week");
+// Edit one copy later in the series: remove it and everything after it.
+const mid = await page.evaluate(() => { const st = window.__staffSchedule.getState(); const mine = st.assignments.filter((a) => a.seriesId).sort((a, b) => a.date.localeCompare(b.date)); const a = mine[Math.floor(mine.length / 2)]; return { id: a.id, date: a.date }; });
+for (let i = 0; i < 80; i++) {
+  if (await page.locator("button[data-action=edit-assignment][data-id='" + mid.id + "']").count()) { await page.locator("button[data-action=edit-assignment][data-id='" + mid.id + "']").click(); break; }
+  const tab = page.locator(".day-tab[data-date='" + mid.date + "']");
+  if (await tab.count()) { await tab.click(); await page.waitForTimeout(120); continue; }
+  await page.locator("button[aria-label='Next week']").first().click();
+  await page.waitForTimeout(120);
+}
+await page.waitForSelector("#editor-form");
+const seriesBtn = page.locator("button[data-action=delete-series]");
+check((await seriesBtn.count()) === 1, "series shift offers removing the later ones");
+const beforeDel = await page.evaluate(() => window.__staffSchedule.getState().assignments.length);
+const delN = Number(((await seriesBtn.innerText()).match(/the (\d+) later/) || [0, 0])[1]) + 1;
+await seriesBtn.click();
+await page.waitForSelector(".dialog");
+await page.locator(".dialog button", { hasText: /^Remove \d+ shifts$/ }).click();
+await page.waitForTimeout(600);
+const afterDel = await page.evaluate(() => window.__staffSchedule.getState().assignments.length);
+check(afterDel === beforeDel - delN, "this and later shifts removed (" + delN + "), earlier ones kept");
 
 console.log("[Admin: class list]");
 await page.locator(".tab", { hasText: "Staff" }).click();

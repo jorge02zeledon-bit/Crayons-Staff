@@ -1073,6 +1073,31 @@
       return '<button type="button" class="chip' + (active ? ' is-active' : '') + '" data-action="set-block" data-start="' + b[0] + '" data-end="' + b[1] + '" aria-pressed="' + active + '">' + d[1] + ' <span class="muted tnum">' + esc(C.formatTime(b[0]).replace(':00', '')) + '–' + esc(C.formatTime(b[1]).replace(':00', '')) + '</span></button>';
     }).join('') + '</div>';
   }
+  // Shifts created together by "Repeat" share a seriesId; "later" means after this one's date.
+  function laterInSeries(m) {
+    if (!m || !m.seriesId) return [];
+    return state.assignments.filter(function (a) { return a.seriesId === m.seriesId && a.id !== m.id && a.date > m.date; });
+  }
+  function repeatSection(m, s) {
+    var rep = m.repeat || { days: [], until: '' };
+    var names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var until = rep.until || (C.isValidISODate(m.date) ? C.schoolYearEnd(m.date) : '');
+    var count = (C.isValidISODate(m.date) && rep.days.length) ? C.expandRepeat(m, C.repeatDates(m.date, until, rep.days), state.assignments, 'x').length : 0;
+    return '<div class="field repeat-field"><span class="label" id="f-repeat-label">Repeat this shift (optional)</span>' +
+      '<div class="chips repeat-days" role="group" aria-labelledby="f-repeat-label">' + [1, 2, 3, 4, 5].map(function (d) {
+        var on = rep.days.indexOf(d) >= 0;
+        return '<label class="chip chip-check' + (on ? ' is-active' : '') + '"><input type="checkbox" name="repeatDays" value="' + d + '"' + (on ? ' checked' : '') + '><span>' + names[d] + '</span></label>';
+      }).join('') + '</div>' +
+      '<div class="field-row" style="margin-top:8px"><div class="field"><label for="f-repeat-until">Until (last day)</label><input class="input" type="date" id="f-repeat-until" name="repeatUntil" value="' + esc(until) + '"></div>' +
+      '<div class="field"><span class="label">&nbsp;</span><button class="btn btn-outline" type="button" data-action="repeat-weekdays">Mon–Fri all school year</button></div></div>' +
+      '<p class="hint" id="repeat-count">' + (rep.days.length ? 'Adds <strong>' + count + '</strong> more shift' + (count === 1 ? '' : 's') + ' through ' + esc(C.isValidISODate(until) ? C.formatDate(until, 'short') : until) + '. Days where this person already has the same time are skipped. Remove any holidays afterwards.' : 'Pick the weekdays to copy this shift to, every week until the date you choose.') + '</p></div>';
+  }
+  function seriesSection(m) {
+    var later = laterInSeries(m);
+    if (!later.length) return '';
+    return '<div class="field"><label class="check"><input type="checkbox" name="applySeries"' + (m.applySeries ? ' checked' : '') + '> Apply these changes to the ' + later.length + ' later shift' + (later.length === 1 ? '' : 's') + ' in this series too</label>' +
+      '<p class="hint">This shift repeats through ' + esc(C.formatDate(later[later.length - 1].date, 'short')) + '. The dates stay; everything else is copied.</p></div>';
+  }
   function classChips(m) {
     var chosen = classList(m);
     var list = (state.classes || []).slice();
@@ -1122,11 +1147,13 @@
       '<div class="field"><label for="f-covering">Covering for (optional)</label><select class="select" id="f-covering" name="coveringForTeacherId"><option value="">Nobody in particular</option>' +
       optionList(state.teachers.filter(function (t) { return t.id !== m.teacherId; }), m.coveringForTeacherId, function (t) { return t.name; }) + '</select><p class="hint">Shows as “covering for David Ortiz” on the card. Keep the reason in the note, if at all.</p></div>' +
       '<div class="field"><label for="f-note">Note to the teacher (optional)</label><textarea class="input" id="f-note" name="note" placeholder="What should they know? Where the lesson plans are, who else is in the room, who runs dismissal.">' + esc(m.note || '') + '</textarea></div>' +
+      (s.isNew || !m.seriesId ? repeatSection(m, s) : seriesSection(m)) +
       '<div id="editor-conflicts" aria-live="polite"></div>' +
       '<div><div class="preview-label">What the teacher will see</div><div id="editor-preview"></div></div>' +
       '<div class="sheet-actions"><button class="btn btn-primary btn-block" type="submit" data-publish="0">' + (s.isNew ? 'Add shift' : 'Save') + '</button>' +
       '<button class="btn btn-outline btn-block" type="submit" data-publish="1">' + (s.isNew ? 'Add & publish now' : 'Save & publish now') + '</button>' +
-      (s.isNew ? '' : '<button class="btn btn-danger btn-block" type="button" data-action="delete-assignment" data-id="' + esc(m.id) + '">Remove this shift</button>') +
+      (s.isNew ? '' : '<button class="btn btn-danger btn-block" type="button" data-action="delete-assignment" data-id="' + esc(m.id) + '">Remove this shift</button>' +
+        (laterInSeries(m).length ? '<button class="btn btn-danger btn-block" type="button" data-action="delete-series" data-id="' + esc(m.id) + '">Remove this and the ' + laterInSeries(m).length + ' later shift' + (laterInSeries(m).length === 1 ? '' : 's') + ' in the series</button>' : '')) +
       '<p class="hint" style="text-align:center">“' + (s.isNew ? 'Add shift' : 'Save') + '” keeps it as a draft until you publish the week. “Publish now” makes just this shift visible right away.</p></div>' +
       '</form></div>';
     return html;
@@ -1142,6 +1169,8 @@
     m.area = fd.get('area') ? String(fd.get('area')) : '';
     m.note = (m.note || '').trim();
     m.classIds = fd.getAll('classIds').map(String).filter(function (id) { return !!K()[id]; });
+    m.repeat = { days: fd.getAll('repeatDays').map(Number).filter(function (d) { return d >= 0 && d <= 6; }), until: String(fd.get('repeatUntil') || '').trim() };
+    m.applySeries = fd.get('applySeries') != null;
     return m;
   }
   // Live parts of the editor: dependent selects, conflict warning, preview card.
@@ -1171,6 +1200,14 @@
       posSel.innerHTML = positionOptions(m.area, m.positionId);
     }
     var dateLabel = f.querySelector('#f-date-label'); if (dateLabel) dateLabel.textContent = C.isValidISODate(m.date) ? C.formatDate(m.date, 'long') : '';
+    // Repeat count follows the chosen days, date and until.
+    var rc = f.querySelector('#repeat-count');
+    if (rc) {
+      var until = (m.repeat && m.repeat.until) || (C.isValidISODate(m.date) ? C.schoolYearEnd(m.date) : '');
+      var days = (m.repeat && m.repeat.days) || [];
+      var count = (C.isValidISODate(m.date) && days.length) ? C.expandRepeat(m, C.repeatDates(m.date, until, days), state.assignments, 'x').length : 0;
+      rc.innerHTML = days.length ? 'Adds <strong>' + count + '</strong> more shift' + (count === 1 ? '' : 's') + ' through ' + esc(C.isValidISODate(until) ? C.formatDate(until, 'short') : until) + '. Days where this person already has the same time are skipped. Remove any holidays afterwards.' : 'Pick the weekdays to copy this shift to, every week until the date you choose.';
+    }
     // Block chips reflect the current times.
     f.querySelectorAll('.chip[data-action=set-block]').forEach(function (ch) {
       var on = ch.getAttribute('data-start') === m.start && ch.getAttribute('data-end') === m.end;
@@ -1220,6 +1257,8 @@
     commitAssignment(m, publishNow);
   }
   function commitAssignment(m, publishNow) {
+    var repeat = m.repeat || { days: [], until: '' }, applySeries = !!m.applySeries;
+    delete m.repeat; delete m.applySeries;
     m.updatedAt = nowStamp();
     if (!m.id) {
       m.id = C.newId('a'); m.published = null;
@@ -1228,13 +1267,47 @@
       var i = state.assignments.findIndex(function (a) { return a.id === m.id; });
       if (i >= 0) state.assignments[i] = m; else state.assignments.push(m);
     }
-    if (publishNow) state.assignments = C.publishOne(state.assignments, m.id, nowStamp());
+    var touched = [m.id], extra = 0, through = '';
+    // Repeat: copies on the chosen weekdays, all in one series.
+    if (repeat.days.length && C.isValidISODate(m.date)) {
+      var until = repeat.until || C.schoolYearEnd(m.date);
+      if (!m.seriesId) m.seriesId = C.newId('s');
+      var copies = C.expandRepeat(m, C.repeatDates(m.date, until, repeat.days), state.assignments, m.seriesId);
+      copies.forEach(function (c) { c.updatedAt = m.updatedAt; state.assignments.push(c); touched.push(c.id); });
+      extra = copies.length; through = until;
+    }
+    // Apply this edit to the later shifts in the series (dates kept).
+    if (applySeries) {
+      laterInSeries(m).forEach(function (a) {
+        ['teacherId', 'start', 'end', 'area', 'locationId', 'positionId', 'coveringForTeacherId', 'note'].forEach(function (k) { a[k] = m[k]; });
+        a.classIds = (m.classIds || []).slice(); a.updatedAt = m.updatedAt;
+        extra++; touched.push(a.id);
+      });
+    }
+    if (publishNow) touched.forEach(function (id) { state.assignments = C.publishOne(state.assignments, id, nowStamp()); });
     markEdited(); save();
     ui.sheet = null;
     if (C.isValidISODate(m.date)) { ui.adminWeek = C.weekStart(m.date); ui.adminDay = m.date; ui.boardDay = m.date; }
     render();
     var who = C.firstName(teacherName(m.teacherId));
-    toast(publishNow ? 'Published. ' + who + ' can see this shift now.' : (m.published ? 'Saved. ' + who + ' sees the change after you publish.' : 'Saved as a draft. Publish the week when it is ready.'));
+    var more = extra ? (repeat.days.length ? ' Added ' + extra + ' more through ' + C.formatDate(through, 'short') + '.' : ' Applied to ' + extra + ' later shift' + (extra === 1 ? '' : 's') + '.') : '';
+    toast((publishNow ? 'Published. ' + who + ' can see ' + (extra ? 'these shifts' : 'this shift') + ' now.' : (m.published ? 'Saved. ' + who + ' sees the change after you publish.' : 'Saved as a draft. Publish the week when it is ready.')) + more);
+  }
+  function deleteSeries(id) {
+    var a = state.assignments.filter(function (x) { return x.id === id; })[0];
+    if (!a) return;
+    var later = laterInSeries(a);
+    var ids = {}; ids[a.id] = true; later.forEach(function (x) { ids[x.id] = true; });
+    var n = later.length + 1;
+    confirmDialog({
+      title: 'Remove ' + n + ' shifts?',
+      body: esc(teacherName(a.teacherId)) + ', ' + esc(C.formatRange(a.start, a.end)) + ' in ' + esc(locName(a.locationId)) + ', from ' + esc(C.formatDate(a.date, 'short')) + ' through ' + esc(C.formatDate(later.length ? later[later.length - 1].date : a.date, 'short')) + '. Earlier shifts in the series stay. Published ones disappear from their schedule right away.',
+      confirmLabel: 'Remove ' + n + ' shifts', danger: true,
+      onConfirm: function () {
+        state.assignments = state.assignments.filter(function (x) { return !ids[x.id]; });
+        markEdited(); save(); ui.sheet = null; ui.dialog = null; render(); toast(n + ' shifts removed.');
+      }
+    });
   }
   function deleteAssignment(id) {
     var a = state.assignments.filter(function (x) { return x.id === id; })[0];
@@ -1448,6 +1521,15 @@
         if (a) openAssignmentEditor(a); break;
       }
       case 'delete-assignment': deleteAssignment(el.getAttribute('data-id')); break;
+      case 'delete-series': deleteSeries(el.getAttribute('data-id')); break;
+      case 'repeat-weekdays': {
+        var fr = document.getElementById('editor-form'); if (!fr) break;
+        fr.querySelectorAll('input[name=repeatDays]').forEach(function (cb) { cb.checked = true; cb.closest('label').classList.add('is-active'); });
+        var ud = fr.querySelector('#f-repeat-until'), dd = fr.querySelector('#f-date');
+        if (ud && dd && C.isValidISODate(dd.value)) ud.value = C.schoolYearEnd(dd.value);
+        updateEditorLive('repeatDays');
+        break;
+      }
       case 'publish-week': publishWeek(); break;
       case 'copy-prev-week': copyPrevWeek(); break;
       case 'set-block': {

@@ -401,6 +401,39 @@
     });
   }
 
+  // ---------- Repeating shifts ----------
+  // Dates after startIso, up to and including untilIso, whose weekday (0=Sun..6=Sat) is in `days`.
+  function repeatDates(startIso, untilIso, days) {
+    var out = [];
+    if (!isValidISODate(startIso) || !isValidISODate(untilIso) || !days || !days.length) return out;
+    var want = {}; days.forEach(function (d) { want[Number(d)] = true; });
+    var d = addDays(startIso, 1), guard = 0;
+    while (compareISO(d, untilIso) <= 0 && guard++ < 800) {
+      if (want[dayOfWeek(d)]) out.push(d);
+      d = addDays(d, 1);
+    }
+    return out;
+  }
+  // End of the school year that contains dateIso: June 30 (a July or later date belongs to the year that ends next June).
+  function schoolYearEnd(dateIso) {
+    var y = Number(dateIso.slice(0, 4)), m = Number(dateIso.slice(5, 7));
+    return (m >= 7 ? y + 1 : y) + '-06-30';
+  }
+  // Copies of `model` on each date, skipping dates where that person already has the same time slot.
+  function expandRepeat(model, dates, existing, seriesId) {
+    var taken = {};
+    (existing || []).forEach(function (a) { if (a.teacherId === model.teacherId) taken[a.date + '|' + a.start + '|' + a.end] = true; });
+    var copies = [];
+    dates.forEach(function (d) {
+      if (taken[d + '|' + model.start + '|' + model.end]) return;
+      var c = copyOf(model);
+      delete c.repeat; delete c.applySeries;
+      if (Array.isArray(c.classIds)) c.classIds = c.classIds.slice();
+      c.id = newId('a'); c.date = d; c.published = null; c.seriesId = seriesId;
+      copies.push(c);
+    });
+    return copies;
+  }
   function newId(prefix) {
     return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   }
@@ -435,6 +468,7 @@
     areaLabel: areaLabel, areaMatches: areaMatches,
     toISODate: toISODate, fromISODate: fromISODate, isValidISODate: isValidISODate, todayISO: todayISO,
     addDays: addDays, dayOfWeek: dayOfWeek, weekStart: weekStart, weekDays: weekDays, isWeekend: isWeekend,
+    repeatDates: repeatDates, schoolYearEnd: schoolYearEnd, expandRepeat: expandRepeat,
     upcomingSchoolWeekStart: upcomingSchoolWeekStart, compareISO: compareISO,
     formatDate: formatDate, formatWeekLabel: formatWeekLabel, relativeDayLabel: relativeDayLabel,
     isValidTime: isValidTime, toMinutes: toMinutes, fromMinutes: fromMinutes, formatTime: formatTime,
