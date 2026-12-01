@@ -344,7 +344,7 @@ await page.locator(".kiosk-actions button", { hasText: "Clock in" }).click();
 await page.waitForSelector(".kiosk-done");
 t = await text(".kiosk-done");
 check(/Maria Lopez clocked in/.test(t), "kiosk clocked Maria in");
-check(await page.locator(".scanner").isVisible(), "scanner is back right after the punch");
+check(!(await page.locator(".scanner").isVisible()) && (await page.locator(".kiosk-done-full").count()) === 1, "confirmation shows on its own after the punch");
 {
   await page0.goto(base + "/schedule/"); await page0.waitForFunction(() => window.__staffSchedule && window.__staffSchedule.getState());
   const nowMin = await page0.evaluate(() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); });

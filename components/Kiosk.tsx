@@ -16,18 +16,25 @@ function hourIn(tz: string) {
 }
 const VOICE_KEY = "kiosk.voice";
 
-/** Say a line out loud on this tablet. Silent where the browser has no speech, or voice is off. */
-function speak(text: string) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/—/g, ","));
-    u.lang = "en-US"; u.rate = 0.95;
-    const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-    const pick = voices.find((v) => /Samantha|Google US English|Aria|Jenny|Zira/i.test(v.name)) || voices[0];
-    if (pick) u.voice = pick;
-    window.speechSynthesis.speak(u);
-  } catch { /* no speech on this device */ }
+/** Say a line out loud on this tablet. Resolves when it has finished (or at once where there is no speech). */
+function speak(text: string): Promise<void> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => { if (!settled) { settled = true; resolve(); } };
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.replace(/—/g, ","));
+      u.lang = "en-US"; u.rate = 0.95;
+      const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
+      const pick = voices.find((v) => /Samantha|Google US English|Aria|Jenny|Zira/i.test(v.name)) || voices[0];
+      if (pick) u.voice = pick;
+      u.onend = finish; u.onerror = finish;
+      window.speechSynthesis.speak(u);
+      // Some browsers never fire onend when audio is blocked; never wait more than 20 s.
+      setTimeout(finish, 20000);
+    } catch { finish(); }
+  });
 }
 
 /**
@@ -78,11 +85,14 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
     if (!r.ok) { setError(j.error || "That did not go through. Scan again."); setLookup(null); return; }
     const say = pickPhrase(type, j.teacher.name, hourIn(j.tz));
     const notice: string | null = typeof j.notice === "string" && j.notice ? j.notice : null;
-    setDone({ name: j.teacher.name, what: PAST[type], at: fmt(new Date().toISOString(), j.tz), say, notice });
-    if (voiceRef.current) speak(notice ? `${say} ${notice}` : say);
+    const shown = { name: j.teacher.name, what: PAST[type], at: fmt(new Date().toISOString(), j.tz), say, notice };
+    setDone(shown);
     setLookup(null);
     lastCodeRef.current = { code: "", at: 0 };
-    setTimeout(() => setDone((d) => (d && d.name === j.teacher.name ? null : d)), notice ? 12000 : 8000);
+    // Stay on the confirmation while it is being read out (at least a few seconds), then start fresh.
+    const minShow = new Promise<void>((r) => setTimeout(r, notice ? 5000 : 3500));
+    const said = voiceRef.current && audioReadyRef.current ? speak(notice ? `${say} ${notice}` : say) : new Promise<void>((r) => setTimeout(r, notice ? 9000 : 5500));
+    Promise.all([minShow, said]).then(() => { setDone((d) => (d === shown ? null : d)); setError(""); setTyped(""); inputRef.current?.focus(); });
   }
 
   // Voice on or off is remembered per tablet. Browsers load voices lazily; ask early.
@@ -95,7 +105,7 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
     voiceRef.current = on; setVoice(on);
     try { localStorage.setItem(VOICE_KEY, on ? "1" : "0"); } catch { /* storage off */ }
     // Speaking inside the tap also unlocks audio on iPads, so later scans can talk without a touch.
-    if (on) { speak("Voice is on."); audioReadyRef.current = true; setAudioReady(true); } else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (on) { void speak("Voice is on."); audioReadyRef.current = true; setAudioReady(true); } else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) { setAudioReady(true); audioReadyRef.current = true; return; }
@@ -189,7 +199,7 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
       />
 
       {done ? (
-        <section className="card kiosk-done" role="status">
+        <section className="card kiosk-done kiosk-done-full" role="status">
           <div className="say">{done.say}</div>
           <div className="big">{done.name} {done.what}</div>
           <div className="muted">{done.at}</div>
@@ -212,7 +222,7 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
       ) : null}
       {/* The camera stays mounted (hidden while someone is choosing) so it never has to restart. */}
       {(
-        <div className="scanner" style={{ marginTop: 16, display: lookup ? "none" : undefined }}>
+        <div className="scanner" style={{ marginTop: 16, display: lookup || done ? "none" : undefined }}>
           <video ref={videoRef} muted playsInline />
           <div className="frame" />
           {cameraState !== "on" ? (
