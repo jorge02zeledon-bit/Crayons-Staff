@@ -23,6 +23,20 @@ export async function addPunch(p: Punch): Promise<void> {
   await setJSON(key(k), sortPunches(list));
 }
 
+/** Remove several punches at once (ids may span months). Returns how many were removed. */
+export async function deletePunches(items: { id: string; month: string }[]): Promise<number> {
+  const byMonth = new Map<string, Set<string>>();
+  for (const it of items) (byMonth.get(it.month) ?? byMonth.set(it.month, new Set()).get(it.month)!).add(it.id);
+  let removed = 0;
+  for (const [month, ids] of byMonth) {
+    const list = await punchesForMonth(month);
+    const next = list.filter((p) => !ids.has(p.id));
+    removed += list.length - next.length;
+    if (next.length !== list.length) await setJSON(key(month), next);
+  }
+  return removed;
+}
+
 export async function deletePunch(id: string, month: string): Promise<boolean> {
   const list = await punchesForMonth(month);
   const next = list.filter((p) => p.id !== id);

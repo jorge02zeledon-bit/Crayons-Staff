@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/session";
 import { newPunchId, type PunchType } from "@/lib/clock";
-import { addPunch, deletePunch, punchesBetween } from "@/lib/clock-store";
+import { addPunch, deletePunch, deletePunches, punchesBetween } from "@/lib/clock-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,10 +28,16 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true, punch });
 }
 
-/** DELETE /api/admin/punches { id, month } */
+/** DELETE /api/admin/punches { id, month } or { items: [{ id, month }, ...] } */
 export async function DELETE(request: Request) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Admins only." }, { status: 403 });
   const b = await request.json().catch(() => ({}));
+  if (Array.isArray(b.items)) {
+    const items = (b.items as { id?: unknown; month?: unknown }[]).filter((x) => x && typeof x.id === "string" && /^\d{4}-\d{2}$/.test(String(x.month || ""))).map((x) => ({ id: String(x.id), month: String(x.month) }));
+    if (!items.length) return NextResponse.json({ error: "Nothing to remove." }, { status: 400 });
+    const removed = await deletePunches(items);
+    return NextResponse.json({ ok: true, removed });
+  }
   if (!b.id || !/^\d{4}-\d{2}$/.test(String(b.month || ""))) return NextResponse.json({ error: "id and month are required." }, { status: 400 });
   const ok = await deletePunch(String(b.id), String(b.month));
   return NextResponse.json({ ok });

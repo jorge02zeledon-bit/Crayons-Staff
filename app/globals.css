@@ -36,7 +36,10 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .kiosk-person .name { font-family: var(--font-display); font-weight: 800; font-size: 34px; }
 .kiosk-actions { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin-top: 16px; }
 .kiosk-actions .btn { min-height: 84px; font-size: 22px; border-radius: 24px; }
-.kiosk-done { text-align: center; padding: 28px 20px; }
+.kiosk-done { text-align: center; padding: 22px 20px; margin-top: 12px; }
+.kiosk-tap-hint { margin-top: 10px; text-align: center; }
+.punch-pick li.is-picked { background: var(--warn-soft); }
+.punch-pick .check { display: flex; align-items: center; gap: 8px; }
 .kiosk-done .say { font-family: var(--font-display); font-weight: 800; font-size: 36px; line-height: 1.15; color: var(--accent); margin-bottom: 10px; }
 .kiosk-done .big { font-size: 20px; font-weight: 600; }
 .shift-notice { font-weight: 600; font-size: 16px; }

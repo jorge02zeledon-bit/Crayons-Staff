@@ -302,6 +302,18 @@ await page.waitForLoadState("networkidle");
 await page.waitForSelector("table.hours");
 t = await text();
 check(t.includes("Tom Nguyen") && t.includes("No clock-out recorded"), "manual punch added and flagged as open");
+// Multi-select removal: pick every punch of Tom's and remove them together.
+await page.locator("summary", { hasText: "Remove punches" }).click();
+const tomRows = page.locator(".punch-pick li", { hasText: "Tom Nguyen" });
+const tomN = await tomRows.count();
+check(tomN >= 1, "Tom's punches listed for removal (" + tomN + ")");
+for (let i = 0; i < tomN; i++) await tomRows.nth(i).locator("input[type=checkbox]").check();
+check((await text("button:has-text('Remove selected')")).includes("(" + tomN + ")"), "remove button counts the selection");
+page.once("dialog", (d) => d.accept());
+await page.locator("button", { hasText: "Remove selected" }).click();
+await page.waitForLoadState("networkidle");
+await page.waitForSelector("table.hours");
+check(!(await page.evaluate(() => Array.from(document.querySelectorAll("table.hours")).map((t) => t.innerText).join(" "))).includes("Tom Nguyen"), "selected punches removed together");
 
 console.log("[Kiosk: unlock, card reader entry, QR flow]");
 // A fresh browser (the office tablet): nobody signed in, so the kiosk asks for its password.
@@ -332,6 +344,7 @@ await page.locator(".kiosk-actions button", { hasText: "Clock in" }).click();
 await page.waitForSelector(".kiosk-done");
 t = await text(".kiosk-done");
 check(/Maria Lopez clocked in/.test(t), "kiosk clocked Maria in");
+check(await page.locator(".scanner").isVisible(), "scanner is back right after the punch");
 {
   await page0.goto(base + "/schedule/"); await page0.waitForFunction(() => window.__staffSchedule && window.__staffSchedule.getState());
   const nowMin = await page0.evaluate(() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); });

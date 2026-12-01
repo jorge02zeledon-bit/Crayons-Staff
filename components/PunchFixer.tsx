@@ -8,6 +8,19 @@ const TYPES = [["in", "Clock in"], ["break_start", "Start break"], ["break_end",
 export function PunchFixer({ people, punches, names, tz }: { people: { id: string; name: string }[]; punches: P[]; names: Record<string, string>; tz: string }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const monthOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit" }).format(new Date(iso)).slice(0, 7);
+  function toggle(id: string) { setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }); }
+  function pickAll(on: boolean) { setPicked(on ? new Set(punches.map((p) => p.id)) : new Set()); }
+  async function removePicked() {
+    const items = punches.filter((p) => picked.has(p.id)).map((p) => ({ id: p.id, month: monthOf(p.at) }));
+    if (!items.length) return;
+    if (!window.confirm(`Remove ${items.length} punch${items.length === 1 ? "" : "es"}? This cannot be undone.`)) return;
+    setBusy(true); setMsg("");
+    const r = await fetch("/api/admin/punches", { method: "DELETE", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+    setBusy(false);
+    if (r.ok) location.reload(); else setMsg("Could not remove those.");
+  }
   const fmt = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
   async function add(e: React.FormEvent<HTMLFormElement>) {
@@ -46,10 +59,18 @@ export function PunchFixer({ people, punches, names, tz }: { people: { id: strin
       </form>
       {punches.length ? (
         <details style={{ marginTop: 12 }}>
-          <summary className="details-summary">Remove a punch in this range ({punches.length})</summary>
-          <ul className="punch-list" style={{ marginTop: 8 }}>
+          <summary className="details-summary">Remove punches in this range ({punches.length})</summary>
+          <div className="row-actions" style={{ marginTop: 8, alignItems: "center" }}>
+            <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={picked.size === punches.length && punches.length > 0} onChange={(e) => pickAll(e.target.checked)} /> Select all</label>
+            <button className="btn btn-sm btn-danger" type="button" disabled={!picked.size || busy} onClick={removePicked}>Remove selected{picked.size ? ` (${picked.size})` : ""}</button>
+            {picked.size ? <button className="btn btn-sm btn-ghost" type="button" onClick={() => pickAll(false)}>Clear</button> : null}
+          </div>
+          <ul className="punch-list punch-pick" style={{ marginTop: 8 }}>
             {punches.map((p) => (
-              <li key={p.id}><span>{names[p.teacherId] || p.teacherId} · {p.type.replace("_", " ")}</span><span className="t">{fmt(p.at)} <button className="btn btn-sm btn-danger" onClick={() => remove(p)}>Remove</button></span></li>
+              <li key={p.id} className={picked.has(p.id) ? "is-picked" : ""}>
+                <label className="check" style={{ margin: 0, flex: 1 }}><input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} /> {names[p.teacherId] || p.teacherId} · {p.type.replace("_", " ")}</label>
+                <span className="t">{fmt(p.at)} <button className="btn btn-sm btn-ghost" onClick={() => remove(p)}>Remove</button></span>
+              </li>
             ))}
           </ul>
         </details>

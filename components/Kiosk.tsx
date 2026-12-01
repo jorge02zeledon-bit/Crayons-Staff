@@ -40,6 +40,10 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
   const [done, setDone] = useState<{ name: string; what: string; at: string; say: string; notice: string | null } | null>(null);
   const [voice, setVoice] = useState(true);
   const voiceRef = useRef(true);
+  // iPads and some browsers only allow sound after the page has been touched once. We unlock on the
+  // first touch or key press anywhere, so the saved "Voice on" works without pressing the button again.
+  const [audioReady, setAudioReady] = useState(false);
+  const audioReadyRef = useRef(false);
   const [error, setError] = useState("");
   const [cameraState, setCameraState] = useState<"idle" | "on" | "unavailable">("idle");
   const [typed, setTyped] = useState("");
@@ -91,8 +95,22 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
     voiceRef.current = on; setVoice(on);
     try { localStorage.setItem(VOICE_KEY, on ? "1" : "0"); } catch { /* storage off */ }
     // Speaking inside the tap also unlocks audio on iPads, so later scans can talk without a touch.
-    if (on) speak("Voice is on."); else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (on) { speak("Voice is on."); audioReadyRef.current = true; setAudioReady(true); } else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) { setAudioReady(true); audioReadyRef.current = true; return; }
+    const unlock = () => {
+      if (audioReadyRef.current) return;
+      audioReadyRef.current = true; setAudioReady(true);
+      // A silent utterance inside the gesture is enough to unlock speech for the rest of the session.
+      try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis.speak(u); } catch { /* ignore */ }
+    };
+    const opts = { capture: true, passive: true } as AddEventListenerOptions;
+    window.addEventListener("pointerdown", unlock, opts);
+    window.addEventListener("keydown", unlock, opts);
+    window.addEventListener("touchstart", unlock, opts);
+    return () => { window.removeEventListener("pointerdown", unlock, opts); window.removeEventListener("keydown", unlock, opts); window.removeEventListener("touchstart", unlock, opts); };
+  }, []);
 
   // Keyboard-wedge scanners type the code then Enter. Keep the hidden input focused.
   useEffect(() => {
@@ -170,6 +188,15 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
         autoComplete="off" autoCapitalize="characters" aria-label="Badge code"
       />
 
+      {done ? (
+        <section className="card kiosk-done" role="status">
+          <div className="say">{done.say}</div>
+          <div className="big">{done.name} {done.what}</div>
+          <div className="muted">{done.at}</div>
+          {done.notice ? <div className="kiosk-notice">{done.notice}</div> : null}
+        </section>
+      ) : null}
+      {voice && !audioReady ? <p className="notice kiosk-tap-hint">Tap the screen once to turn on sound for this session.</p> : null}
       {lookup ? (
         <section className="card kiosk-person" aria-live="polite">
           <div className="name">{lookup.teacher.name}</div>
@@ -182,15 +209,10 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
           </div>
           <button className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => setLookup(null)}>Not you? Cancel</button>
         </section>
-      ) : done ? (
-        <section className="card kiosk-done" role="status">
-          <div className="say">{done.say}</div>
-          <div className="big">{done.name} {done.what}</div>
-          <div className="muted">{done.at}</div>
-          {done.notice ? <div className="kiosk-notice">{done.notice}</div> : null}
-        </section>
-      ) : (
-        <div className="scanner" style={{ marginTop: 16 }}>
+      ) : null}
+      {/* The camera stays mounted (hidden while someone is choosing) so it never has to restart. */}
+      {(
+        <div className="scanner" style={{ marginTop: 16, display: lookup ? "none" : undefined }}>
           <video ref={videoRef} muted playsInline />
           <div className="frame" />
           {cameraState !== "on" ? (
