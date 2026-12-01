@@ -37,6 +37,14 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
     ["This month", today.slice(0, 8) + "01", today],
   ];
   const storage = storageMode();
+  // Arrow stepping: a single day steps by one day; a range slides by its own length.
+  const span = Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000) + 1;
+  const whoQ = sp.who ? `&who=${sp.who}` : "";
+  const link = (f: string, t: string) => `/admin/hours?from=${f}&to=${t}${whoQ}`;
+  const prev = link(addDays(from, -span), addDays(to, -span));
+  const next = link(addDays(from, span), addDays(to, span));
+  const dayLabel = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const rangeLabel = span === 1 ? dayLabel(from) : `${dayLabel(from)} – ${dayLabel(to)}`;
 
   return (
     <main className="page-wide">
@@ -50,8 +58,14 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
         <button className="btn btn-primary" type="submit">Show</button>
       </form>
       <div className="row-actions" style={{ marginTop: 10 }}>
-        {presets.map(([label, f, t]) => <a key={label} className="btn btn-sm btn-outline" href={`/admin/hours?from=${f}&to=${t}${sp.who ? `&who=${sp.who}` : ""}`}>{label}</a>)}
+        <a className="btn btn-sm btn-outline" href={link(today, today)}>Today</a>
+        {presets.map(([label, f, t]) => <a key={label} className="btn btn-sm btn-outline" href={`/admin/hours?from=${f}&to=${t}${whoQ}`}>{label}</a>)}
       </div>
+      <nav className="week-nav day-nav" aria-label="Step through days" style={{ marginTop: 14 }}>
+        <a className="btn btn-outline btn-icon" href={prev} aria-label={span === 1 ? "Previous day" : "Previous " + span + " days"} rel="nofollow">‹</a>
+        <div className="day-nav-label"><strong>{rangeLabel}</strong>{span > 1 ? <span className="muted"> · {span} days</span> : null}{to > today ? <span className="muted"> · in the future</span> : null}</div>
+        <a className="btn btn-outline btn-icon" href={next} aria-label={span === 1 ? "Next day" : "Next " + span + " days"} rel="nofollow">›</a>
+      </nav>
 
       <p className="notice" style={{ marginTop: 14 }}><strong>Paid hours</strong> = clocked time minus breaks, counted only between the published start and end of that day's shift. Time clocked before the start or after the end is listed separately and not paid. On days with no published shift, all clocked time is paid.</p>
       <section style={{ marginTop: 20 }}>

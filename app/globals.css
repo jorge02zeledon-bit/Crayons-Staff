@@ -114,3 +114,7 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .timeoff-list .badge { white-space: nowrap; }
 .timeoff-list .t { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .timeoff-list li > span:first-of-type { flex: 1; }
+
+.day-nav { padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.day-nav .btn-icon { min-width: 44px; font-size: 22px; line-height: 1; padding: 6px 12px; }
+.day-nav-label { text-align: center; flex: 1; font-size: 16px; }
