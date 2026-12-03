@@ -94,6 +94,8 @@ console.log("[Time off: teacher asks, admin decides]");
 await login("Maria Lopez", "1111");
 await page.waitForSelector(".sgrid");
 check((await page.locator(".tab", { hasText: "Time off" }).count()) === 1, "teacher tab bar has Time off");
+check((await page.locator(".topbar .brand-mark").count()) === 0, "teachers get no hidden door");
+check((await page.request.get(base + "/api/admin/faces")).status() === 403, "face list is admin only");
 await page.goto(base + "/timeoff");
 await page.waitForSelector("#to-from");
 const d1 = new Date(); d1.setDate(d1.getDate() + 14); const d2 = new Date(d1); d2.setDate(d2.getDate() + 1);
@@ -230,6 +232,30 @@ await page.waitForTimeout(600);
 const afterDel = await page.evaluate(() => window.__staffSchedule.getState().assignments.length);
 check(afterDel === beforeDel - delN, "this and later shifts removed (" + delN + "), earlier ones kept");
 
+console.log("[Skynet (beta): hidden door, enrollment API]");
+await page.locator(".tab", { hasText: "Dash" }).click();
+await page.waitForSelector(".sgrid");
+check((await page.locator(".topbar .brand-mark[href='/admin/skynet']").count()) === 1, "admin dashboard has the hidden square door");
+await page.locator(".topbar .brand-mark").click();
+await page.waitForSelector(".skynet-readout");
+await page.waitForFunction(() => { const el = document.querySelector(".skynet-readout"); return el && !/Loading the recognition model/.test(el.textContent || ""); }, null, { timeout: 60000 });
+t = await text(".skynet-readout");
+check(!/could not load/i.test(t), "recognition model loads in the browser: " + t.slice(0, 60));
+const fake = Array.from({ length: 128 }, (_, i) => Math.sin(i) / 10);
+const enroll = await (await page.request.post(base + "/api/admin/faces", { data: { teacherId: "t_maria", descriptor: fake } })).json();
+check(enroll.ok && enroll.samples === 1, "enrolls a face sample for Maria");
+const badDesc = await (await page.request.post(base + "/api/admin/faces", { data: { teacherId: "t_maria", descriptor: [1, 2, 3] } })).status();
+check(badDesc === 400, "rejects a malformed descriptor");
+await page.reload();
+await page.waitForSelector(".punch-list li");
+check((await text(".punch-list")).includes("Maria Lopez"), "enrolled list shows Maria");
+page.once("dialog", (d) => d.accept());
+await page.locator(".punch-list button", { hasText: "Forget" }).first().click();
+await page.waitForTimeout(500);
+check(!(await text()).includes("1 sample"), "forget removes the face");
+await page.goto(base + "/schedule/");
+await page.waitForSelector(".sgrid");
+
 console.log("[Admin: class list]");
 await page.locator(".tab", { hasText: "Staff" }).click();
 await page.waitForSelector("#classes");
@@ -322,9 +348,8 @@ for (let i = 0; i < tomN; i++) await tomRows.nth(i).locator("input[type=checkbox
 check((await text("button:has-text('Remove selected')")).includes("(" + tomN + ")"), "remove button counts the selection");
 page.once("dialog", (d) => d.accept());
 await page.locator("button", { hasText: "Remove selected" }).click();
-await page.waitForLoadState("networkidle");
-await page.waitForSelector("table.hours");
-check(!(await page.evaluate(() => Array.from(document.querySelectorAll("table.hours")).map((t) => t.innerText).join(" "))).includes("Tom Nguyen"), "selected punches removed together");
+const gone = await page.waitForFunction(() => !Array.from(document.querySelectorAll("table.hours")).some((t) => (t.innerText || "").includes("Tom Nguyen")), null, { timeout: 15000 }).then(() => true).catch(() => false);
+check(gone, "selected punches removed together");
 
 console.log("[Kiosk: unlock, card reader entry, QR flow]");
 // A fresh browser (the office tablet): nobody signed in, so the kiosk asks for its password.

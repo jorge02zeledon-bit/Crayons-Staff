@@ -15,6 +15,7 @@ Staff site for the school: a phone-first **schedule** that tells each teacher wh
 | `/badge` | each person | Their own digital badge (logo, name, position, QR code) and, when enabled, an **Add to Apple Wallet** button. The session decides whose badge; nobody can open another person's. |
 | `/timeoff` | teachers | Ask for time off (dates, type, note), see pending and answered requests, cancel one. |
 | `/admin/timeoff` | admins | Approve or deny requests with an optional reply; shows published shifts on the requested days. |
+| `/admin/skynet` | admins | "Skynet" (beta): in-browser face recognition trial. Opened by tapping the square next to the school name (admins only). Enroll from the camera or a photo; only a numeric face signature is stored (`faces:v1`), never a photo; Forget deletes it. Models are served from `public/models/`. |
 | `/admin/badges` | admins | Printable QR badge for every active person. |
 
 ## How the break clock works

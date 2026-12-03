@@ -509,7 +509,7 @@
     var next = mine.filter(function (v) { return v.date > today || (v.date === today && C.toMinutes(v.end) > nowMinutes()); })[0];
     var schedMin = weekMine.reduce(function (n, v) { return n + shiftMinutes(v); }, 0);
 
-    var html = '<header class="topbar"><span class="brand">' + esc(state.settings.schoolName) + '</span><div class="actions">' +
+    var html = '<header class="topbar">' + brandHtml() + '<div class="actions">' +
       (admin ? '' : '<a class="btn btn-sm btn-outline" href="/clock">' + ICON.clock + 'My hours</a><a class="btn btn-sm btn-outline" href="/timeoff">' + ICON.sun + 'Time off</a>') +
       '<button class="btn btn-sm btn-ghost" type="button" data-action="logout">' + ICON.logout + 'Log out</button></div></header>';
     html += '<section class="greeting"><p class="date">' + esc(C.formatDate(today, 'long')) + '</p><h1>' + esc(C.greeting(nowHour())) + ', ' + esc(C.firstName(user.name)) + '</h1></section>';
@@ -710,8 +710,15 @@
     html += '<button type="button" class="tab tab-logout" data-action="logout">' + ICON.logout + '<span>Log out</span></button>';
     return html + '</nav>';
   }
+  // The square next to the school name: plain decoration for teachers, a quiet door to the Skynet trial for admins.
+  function brandHtml() {
+    var admin = isAdmin(currentUser());
+    return admin
+      ? '<span class="brand has-mark"><a class="brand-mark" href="/admin/skynet" aria-label="Skynet (beta)" tabindex="-1"></a>' + esc(state.settings.schoolName) + '</span>'
+      : '<span class="brand">' + esc(state.settings.schoolName) + '</span>';
+  }
   function adminTop(title, right) {
-    return '<header class="topbar"><div><div class="brand">' + esc(state.settings.schoolName) + '</div><h1 class="title">' + esc(title) + '</h1></div><div class="actions">' + (right || '') + '</div></header>';
+    return '<header class="topbar"><div>' + brandHtml() + '<h1 class="title">' + esc(title) + '</h1></div><div class="actions">' + (right || '') + '</div></header>';
   }
   function homeWeek() { return C.upcomingSchoolWeekStart(todayISO()); } // on Sat/Sun, the coming week
   function ensureAdminWeek() {

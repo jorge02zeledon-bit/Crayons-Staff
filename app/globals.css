@@ -118,3 +118,20 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .day-nav { padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
 .day-nav .btn-icon { min-width: 44px; font-size: 22px; line-height: 1; padding: 6px 12px; }
 .day-nav-label { text-align: center; flex: 1; font-size: 16px; }
+
+/* Skynet (beta) */
+.skynet-page { max-width: 640px; }
+.skynet-view { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 20px; overflow: hidden; background: #0a0a12; }
+.skynet-view video, .skynet-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.skynet-view video { transform: none; }
+.skynet-view .hud { position: absolute; inset: 0; pointer-events: none; }
+.skynet-view .hud-corner { position: absolute; width: 28px; height: 28px; border: 3px solid rgba(239,68,68,0.9); }
+.skynet-view .hud-corner.tl { top: 12px; left: 12px; border-right: 0; border-bottom: 0; }
+.skynet-view .hud-corner.tr { top: 12px; right: 12px; border-left: 0; border-bottom: 0; }
+.skynet-view .hud-corner.bl { bottom: 12px; left: 12px; border-right: 0; border-top: 0; }
+.skynet-view .hud-corner.br { bottom: 12px; right: 12px; border-left: 0; border-top: 0; }
+.skynet-overlay { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; padding: 20px; text-align: center; background: rgba(10,10,18,0.6); }
+.skynet-readout { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; padding: 12px 14px; border-radius: 12px; background: #0a0a12; color: #ef4444; }
+.skynet-readout.is-known { color: #22c55e; }
+.skynet-readout.is-unknown { color: #ef4444; }
+.btn.is-disabled { opacity: 0.5; pointer-events: none; }
