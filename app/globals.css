@@ -135,3 +135,5 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .skynet-readout.is-known { color: #22c55e; }
 .skynet-readout.is-unknown { color: #ef4444; }
 .btn.is-disabled { opacity: 0.5; pointer-events: none; }
+.skynet-prompt { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(10,10,18,0.85); color: #fff; font-size: 18px; text-align: center; }
+.skynet-prompt strong { color: #22c55e; margin-right: 8px; }

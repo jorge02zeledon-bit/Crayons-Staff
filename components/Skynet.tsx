@@ -32,6 +32,7 @@ export function Skynet({ people }: { people: Person[] }) {
   const [msg, setMsg] = useState<{ kind: "ok" | "warn"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">("user");
+  const [scan, setScan] = useState<{ step: number; total: number; text: string } | null>(null);
 
   const loadProfiles = useCallback(async () => {
     const r = await fetch("/api/admin/faces", { credentials: "same-origin" });
@@ -126,9 +127,28 @@ export function Skynet({ people }: { people: Person[] }) {
     setMsg({ kind: "ok", text: `Saved. ${people.find((p) => p.id === who)?.name || "This person"} now has ${j.samples} sample${j.samples === 1 ? "" : "s"}.` });
     await loadProfiles();
   }
-  function captureFromCamera() {
-    if (!lastDescRef.current) { setMsg({ kind: "warn", text: "No face in view right now. Face the camera and try again." }); return; }
-    enroll(lastDescRef.current);
+  /** Guided scan: three samples a second apart while the person looks at the camera, then one small turn. */
+  async function scanFromCamera() {
+    if (!who) { setMsg({ kind: "warn", text: "Pick who this is first." }); return; }
+    if (!lastDescRef.current) { setMsg({ kind: "warn", text: "No face in view yet. Have them face the camera, then tap Scan." }); return; }
+    const prompts = ["Look straight at the camera…", "Now a small smile…", "Turn your head slightly…"];
+    const total = prompts.length;
+    setBusy(true); setMsg(null);
+    let saved = 0;
+    for (let i = 0; i < total; i++) {
+      setScan({ step: i + 1, total, text: prompts[i] });
+      // Give them a moment to follow the prompt, then take the freshest descriptor.
+      await new Promise((r) => setTimeout(r, 1400));
+      const d = lastDescRef.current;
+      if (!d) continue;
+      const r = await fetch("/api/admin/faces", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ teacherId: who, descriptor: d }) });
+      if (r.ok) saved++;
+    }
+    setScan(null); setBusy(false);
+    const name = people.find((p) => p.id === who)?.name || "This person";
+    if (!saved) { setMsg({ kind: "warn", text: "Could not get a clear face during the scan. Better light and a closer, straight-on view help." }); return; }
+    setMsg({ kind: "ok", text: `Scanned. ${saved} sample${saved === 1 ? "" : "s"} saved for ${name}. The camera will now recognize them.` });
+    await loadProfiles();
   }
   async function enrollFromFile(file: File) {
     const api = apiRef.current; if (!api) return;
@@ -161,6 +181,7 @@ export function Skynet({ people }: { people: Person[] }) {
         <canvas ref={canvasRef} />
         <div className="hud" aria-hidden="true"><span className="hud-corner tl" /><span className="hud-corner tr" /><span className="hud-corner bl" /><span className="hud-corner br" /></div>
         {camera !== "on" ? <div className="skynet-overlay">{camera === "unavailable" ? "No camera available on this device." : status}</div> : null}
+        {scan ? <div className="skynet-prompt"><strong>{scan.step} / {scan.total}</strong> {scan.text}</div> : null}
       </div>
       <div className={`skynet-readout ${top ? (top.known ? "is-known" : "is-unknown") : ""}`} aria-live="polite">
         {!ready ? status : camera !== "on" ? "Waiting for the camera…" : !top ? "SCANNING… no face in view" : top.known ? `IDENTIFIED: ${top.label}` : "UNKNOWN SUBJECT"}
@@ -174,10 +195,10 @@ export function Skynet({ people }: { people: Person[] }) {
         <h2 style={{ fontSize: 18 }}>Enroll a face</h2>
         <div className="field"><label htmlFor="sk-who">Who is this?</label><select className="select" id="sk-who" value={who} onChange={(e) => setWho(e.target.value)}>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         <div className="row-actions" style={{ marginTop: 10 }}>
-          <button className="btn btn-primary" type="button" disabled={!ready || busy || camera !== "on"} onClick={captureFromCamera}>Capture from camera</button>
+          <button className="btn btn-primary" type="button" disabled={!ready || busy || camera !== "on"} onClick={scanFromCamera}>{scan ? `Scanning ${scan.step}/${scan.total}…` : "Scan face with the camera"}</button>
           <label className={`btn btn-outline${!ready || busy ? " is-disabled" : ""}`}>Use a photo<input type="file" accept="image/*" style={{ display: "none" }} disabled={!ready || busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) enrollFromFile(f); e.target.value = ""; }} /></label>
         </div>
-        <p className="hint">Two or three samples per person work best: one straight on, one smiling, one from a photo. Good light, no sunglasses.</p>
+        <p className="hint">Have the person stand in front of the camera, pick their name, and tap Scan. It takes three quick samples in a row. Good light, no sunglasses. "Use a photo" is the fallback when they are not here.</p>
         {msg ? <div className={`notice ${msg.kind}`} role="status">{msg.text}</div> : null}
       </section>
 
