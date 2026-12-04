@@ -236,6 +236,7 @@ console.log("[Skynet (beta): hidden door, enrollment API]");
 await page.locator(".tab", { hasText: "Dash" }).click();
 await page.waitForSelector(".sgrid");
 check((await page.locator(".topbar .brand-mark[href='/admin/skynet']").count()) === 1, "admin dashboard has the hidden square door");
+check((await page.locator(".tabbar .tab-brand .brand-mark[href='/admin/skynet']").count()) === 1, "sidebar square is a door too (wide screens)");
 await page.locator(".topbar .brand-mark").click();
 await page.waitForSelector(".skynet-readout");
 await page.waitForFunction(() => { const el = document.querySelector(".skynet-readout"); return el && !/Loading the recognition model/.test(el.textContent || ""); }, null, { timeout: 60000 });

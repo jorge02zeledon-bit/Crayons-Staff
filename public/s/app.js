@@ -703,7 +703,11 @@
       ? [['dash', 'Dash', ICON.board], ['admin-week', 'Week', ICON.calendar], ['admin-board', 'Rooms', ICON.pin], ['admin-staff', 'Staff', ICON.people], ['admin-menu', 'Menu', ICON.menu]]
       : [['dash', 'Dash', ICON.board], ['me', 'My day', ICON.calendar]];
     var extra = admin ? '' : '<a class="tab" href="/badge">' + ICON.person + '<span>Badge</span></a><a class="tab" href="/timeoff">' + ICON.sun + '<span>Time off</span></a>';
-    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 2 : 3)) + '" aria-label="Sections"><span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>' + tabs.map(function (t) {
+    // Sidebar (wide screens): the square next to the school name is the same quiet door for admins.
+    var brandTab = admin
+      ? '<span class="tab-brand has-mark"><a class="brand-mark" href="/admin/skynet" aria-label="Skynet (beta)" tabindex="-1"></a>' + esc(state.settings.schoolName) + '</span>'
+      : '<span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>';
+    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 2 : 3)) + '" aria-label="Sections">' + brandTab + tabs.map(function (t) {
       return '<a class="tab' + (active === t[0] ? ' is-active' : '') + '" href="#' + t[0] + '" data-action="nav" data-route="' + t[0] + '"' + (active === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></a>';
     }).join('');
     html += extra + (admin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a><a class="tab" href="/admin/timeoff">' + ICON.sun + '<span>Time off' + (boot.pendingTimeOff ? ' <span class="tab-count">' + boot.pendingTimeOff + '</span>' : '') + '</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Hours</span></a>');
