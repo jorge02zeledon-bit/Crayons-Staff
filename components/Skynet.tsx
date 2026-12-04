@@ -7,13 +7,34 @@ type Hit = { box: { x: number; y: number; w: number; h: number }; label: string;
 // The library is loaded only on this page, after the first render, since it is several megabytes.
 type FaceApi = typeof import("@vladmandic/face-api");
 
-const MATCH = 0.5; // Euclidean distance below this counts as the same person (library default 0.6; stricter here).
+const MATCH = 0.55; // Euclidean distance below this counts as the same person (library default 0.6).
 
 function dist(a: number[], b: number[]) { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); }
 function bestMatch(desc: number[], profiles: Profile[]): { profile: Profile | null; distance: number } {
   let best: Profile | null = null, bd = Infinity;
   for (const p of profiles) for (const s of p.samples) { const d = dist(desc, s); if (d < bd) { bd = d; best = p; } }
   return { profile: best, distance: bd };
+}
+
+/** Plain-language reason when the camera cannot start. */
+export function cameraProblem(e: unknown): string {
+  const name = e && typeof e === "object" && "name" in e ? String((e as { name: unknown }).name) : "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") return "Camera permission was denied. Allow the camera for crayonstaff.com (iPad: Settings → Safari → Camera, or the aA button in the address bar; laptop: the camera icon in the address bar), then reload.";
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") return "No camera was found on this device.";
+  if (name === "NotReadableError" || name === "TrackStartError") return "The camera is in use by another app or tab (the kiosk tab, FaceTime, Zoom). Close it and reload.";
+  if (name === "OverconstrainedError") return "This camera does not support the requested mode. Try Flip camera.";
+  if (name === "SecurityError") return "The browser blocks the camera on this page. Make sure the address starts with https://.";
+  return "The camera could not start" + (e instanceof Error && e.message ? ": " + e.message : ".");
+}
+
+/** Pick the fastest working TensorFlow backend; some iPads and locked-down laptops have no usable WebGL. */
+export async function pickBackend(api: FaceApi): Promise<string> {
+  // The bundled typings expose only part of TensorFlow; the runtime object has the backend API.
+  const tf = api.tf as unknown as { setBackend(n: string): Promise<boolean>; ready(): Promise<void>; getBackend(): string };
+  for (const name of ["webgl", "cpu"]) {
+    try { if (await tf.setBackend(name)) { await tf.ready(); return tf.getBackend(); } } catch { /* next */ }
+  }
+  return tf.getBackend();
 }
 
 /** Live camera, identification overlay, and enrollment. All recognition runs on this device. */
@@ -33,6 +54,8 @@ export function Skynet({ people }: { people: Person[] }) {
   const [busy, setBusy] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [scan, setScan] = useState<{ step: number; total: number; text: string } | null>(null);
+  const [diag, setDiag] = useState<{ backend: string; camera: string; browser: string }>({ backend: "…", camera: "…", browser: "" });
+  useEffect(() => { setDiag((d) => ({ ...d, browser: navigator.userAgent.replace(/Mozilla\/5\.0 \(|\).*$/g, "").slice(0, 60) })); }, []);
 
   const loadProfiles = useCallback(async () => {
     const r = await fetch("/api/admin/faces", { credentials: "same-origin" });
@@ -54,22 +77,36 @@ export function Skynet({ people }: { people: Person[] }) {
           api.nets.faceRecognitionNet.loadFromUri("/models"),
         ]);
         apiRef.current = api;
+        const backend = await pickBackend(api);
+        setDiag((d) => ({ ...d, backend }));
       } catch (e) {
-        setStatus("The recognition model could not load: " + (e instanceof Error ? e.message : String(e)));
+        setStatus("The recognition model could not load: " + (e instanceof Error ? e.message : String(e)) + ". Check the connection and reload.");
         return;
       }
       await loadProfiles();
       setReady(true);
       setStatus("Model ready.");
       const video = videoRef.current;
-      if (!video || !navigator.mediaDevices?.getUserMedia) { setCamera("unavailable"); return; }
+      if (!video || !navigator.mediaDevices?.getUserMedia) { setCamera("unavailable"); setStatus("This browser does not offer camera access here. Use Safari on the iPad or Chrome, Edge or Safari on a laptop, over https."); return; }
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 } }, audio: false });
         if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
         video.srcObject = stream;
         await video.play();
         setCamera("on");
-      } catch { setCamera("unavailable"); return; }
+        setDiag((d) => ({ ...d, camera: stream?.getVideoTracks()[0]?.label || "on" }));
+      } catch (e) {
+        // A second try without the facing-mode constraint helps laptops with one odd camera.
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
+          video.srcObject = stream; await video.play(); setCamera("on");
+          setDiag((d) => ({ ...d, camera: stream?.getVideoTracks()[0]?.label || "on" }));
+        } catch (e2) {
+          setCamera("unavailable"); setStatus(cameraProblem(e2 || e)); setDiag((d) => ({ ...d, camera: "unavailable" }));
+          return;
+        }
+      }
       const api = apiRef.current!;
       const opts = new api.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
       let last = 0;
@@ -180,7 +217,7 @@ export function Skynet({ people }: { people: Person[] }) {
         <video ref={videoRef} muted playsInline />
         <canvas ref={canvasRef} />
         <div className="hud" aria-hidden="true"><span className="hud-corner tl" /><span className="hud-corner tr" /><span className="hud-corner bl" /><span className="hud-corner br" /></div>
-        {camera !== "on" ? <div className="skynet-overlay">{camera === "unavailable" ? "No camera available on this device." : status}</div> : null}
+        {camera !== "on" ? <div className="skynet-overlay">{status}</div> : null}
         {scan ? <div className="skynet-prompt"><strong>{scan.step} / {scan.total}</strong> {scan.text}</div> : null}
       </div>
       <div className={`skynet-readout ${top ? (top.known ? "is-known" : "is-unknown") : ""}`} aria-live="polite">
@@ -189,7 +226,9 @@ export function Skynet({ people }: { people: Person[] }) {
       </div>
       <div className="row-actions">
         <button className="btn btn-sm btn-outline" type="button" onClick={() => setFacing(facing === "user" ? "environment" : "user")}>Flip camera</button>
+        <button className="btn btn-sm btn-ghost" type="button" onClick={() => location.reload()}>Reload</button>
       </div>
+      <p className="hint">Engine: {diag.backend} · Camera: {diag.camera} · {diag.browser}</p>
 
       <section className="card section" style={{ padding: 16 }}>
         <h2 style={{ fontSize: 18 }}>Enroll a face</h2>

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pickPhrase } from "@/lib/phrases";
+import { cameraProblem, pickBackend } from "@/components/Skynet";
 
 type PunchType = "in" | "break_start" | "break_end" | "out";
 type Lookup = { teacher: { id: string; name: string }; tz: string; state: "off" | "working" | "break"; since: string | null; stale: boolean; allowed: PunchType[]; error?: string };
@@ -43,7 +44,16 @@ function speak(text: string): Promise<void> {
  */
 export function Kiosk({ schoolName }: { schoolName: string }) {
   const [lookup, setLookup] = useState<Lookup | null>(null);
-  const [source, setSource] = useState<"kiosk-qr" | "kiosk-card" | "kiosk-tap">("kiosk-tap");
+  const [source, setSource] = useState<"kiosk-qr" | "kiosk-card" | "kiosk-tap" | "kiosk-face">("kiosk-tap");
+  // Skynet mode: the camera looks for an enrolled face instead of a QR code.
+  const [faceMode, setFaceMode] = useState(false);
+  const faceModeRef = useRef(false);
+  const [faceStatus, setFaceStatus] = useState("");
+  const faceApiRef = useRef<typeof import("@vladmandic/face-api") | null>(null);
+  const faceStreak = useRef<{ id: string; n: number }>({ id: "", n: 0 });
+  const faceBusy = useRef(false);
+  const faceCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [cameraNote, setCameraNote] = useState("");
   const [done, setDone] = useState<{ name: string; what: string; at: string; say: string; notice: string | null } | null>(null);
   const [voice, setVoice] = useState(true);
   const voiceRef = useRef(true);
@@ -60,7 +70,7 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
   const busyRef = useRef(false);
   const lastCodeRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
 
-  const identify = useCallback(async (code: string, how: "kiosk-qr" | "kiosk-card" | "kiosk-tap") => {
+  const identify = useCallback(async (code: string, how: "kiosk-qr" | "kiosk-card" | "kiosk-tap" | "kiosk-face") => {
     const clean = code.replace(/^CS:/i, "").trim();
     if (!clean || busyRef.current) return;
     const now = Date.now();
@@ -122,6 +132,49 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
     return () => { window.removeEventListener("pointerdown", unlock, opts); window.removeEventListener("keydown", unlock, opts); window.removeEventListener("touchstart", unlock, opts); };
   }, []);
 
+  const FACE_KEY = "kiosk.face";
+  useEffect(() => { try { if (localStorage.getItem(FACE_KEY) === "1") { setFaceMode(true); faceModeRef.current = true; } } catch { /* storage off */ } }, []);
+  async function toggleFaceMode() {
+    const on = !faceModeRef.current;
+    faceModeRef.current = on; setFaceMode(on); faceStreak.current = { id: "", n: 0 };
+    try { localStorage.setItem(FACE_KEY, on ? "1" : "0"); } catch { /* storage off */ }
+    if (on && !faceApiRef.current) {
+      setFaceStatus("Loading Skynet…");
+      try {
+        const api = await import("@vladmandic/face-api");
+        await pickBackend(api);
+        await Promise.all([api.nets.tinyFaceDetector.loadFromUri("/models"), api.nets.faceLandmark68Net.loadFromUri("/models"), api.nets.faceRecognitionNet.loadFromUri("/models")]);
+        faceApiRef.current = api;
+        setFaceStatus("Look at the camera.");
+      } catch (e) {
+        setFaceStatus("Skynet could not load: " + (e instanceof Error ? e.message : String(e)));
+        faceModeRef.current = false; setFaceMode(false);
+      }
+    } else if (on) setFaceStatus("Look at the camera.");
+    else { setFaceStatus(""); const c = faceCanvasRef.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); }
+  }
+  // One frame of face recognition: box the faces, and after two matching frames in a row hand over to the badge flow.
+  async function faceFrame(video: HTMLVideoElement) {
+    const api = faceApiRef.current; if (!api || faceBusy.current) return;
+    faceBusy.current = true;
+    try {
+      const results = await api.detectAllFaces(video, new api.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
+      const c = faceCanvasRef.current;
+      if (c) { c.width = video.videoWidth; c.height = video.videoHeight; const ctx = c.getContext("2d"); if (ctx) { ctx.clearRect(0, 0, c.width, c.height); ctx.lineWidth = 3; ctx.strokeStyle = "#f5b301"; results.forEach((r) => ctx.strokeRect(r.detection.box.x, r.detection.box.y, r.detection.box.width, r.detection.box.height)); } }
+      if (!results.length) { setFaceStatus("Look at the camera."); faceStreak.current = { id: "", n: 0 }; return; }
+      const biggest = results.slice().sort((a, b) => b.detection.box.area - a.detection.box.area)[0];
+      const r = await fetch("/api/kiosk/face", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptor: Array.from(biggest.descriptor) }) });
+      const j = await r.json();
+      if (!r.ok) { setFaceStatus(j.error || "Skynet is not available."); return; }
+      if (!j.match) { setFaceStatus("Face not recognized. Scan your badge instead, or ask the office to enroll you."); faceStreak.current = { id: "", n: 0 }; return; }
+      const st = faceStreak.current;
+      faceStreak.current = st.id === j.teacher.id ? { id: st.id, n: st.n + 1 } : { id: j.teacher.id, n: 1 };
+      setFaceStatus(`Recognizing ${j.teacher.name}…`);
+      if (faceStreak.current.n >= 2) { faceStreak.current = { id: "", n: 0 }; setFaceStatus(""); await identify(j.badgeCode, "kiosk-face"); }
+    } catch { /* keep going */ }
+    finally { faceBusy.current = false; }
+  }
+
   // Keyboard-wedge scanners type the code then Enter. Keep the hidden input focused.
   useEffect(() => {
     const refocus = () => { if (!document.activeElement || document.activeElement === document.body) inputRef.current?.focus(); };
@@ -138,14 +191,16 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
       const video = videoRef.current;
       if (!video || !navigator.mediaDevices?.getUserMedia) { setCameraState("unavailable"); return; }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        let stream: MediaStream;
+        try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); }
+        catch { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
         if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
         streamRef.current = stream;
         video.srcObject = stream;
         await video.play();
         setCameraState("on");
-      } catch {
-        setCameraState("unavailable");
+      } catch (e) {
+        setCameraState("unavailable"); setCameraNote(cameraProblem(e));
         return;
       }
       const w = window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect(v: HTMLVideoElement | HTMLCanvasElement): Promise<{ rawValue: string }[]> } };
@@ -155,13 +210,15 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
       if (!detector) jsQR = (await import("jsqr")).default as unknown as JsQR;
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      let last = 0;
+      let last = 0, lastFace = 0;
       const loop = async (ts: number) => {
         if (stop) return;
         if (ts - last > 250 && video.readyState >= 2) {
           last = ts;
           try {
-            if (detector) {
+            if (faceModeRef.current) {
+              if (ts - lastFace > 450 && !document.querySelector(".kiosk-person")) { lastFace = ts; faceFrame(video); }
+            } else if (detector) {
               const codes = await detector.detect(video);
               if (codes[0]?.rawValue) identify(codes[0].rawValue, "kiosk-qr");
             } else if (jsQR && ctx) {
@@ -186,10 +243,12 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
   return (
     <main className="kiosk">
       <header className="topbar"><span className="brand">{schoolName}</span><div className="actions">
+        <button type="button" className={`btn btn-sm ${faceMode ? "btn-primary" : "btn-ghost"}`} onClick={toggleFaceMode} aria-pressed={faceMode} title="Clock in with your face (Skynet, beta)">{faceMode ? "👁 Skynet on" : "👁 Skynet"}</button>
         <button type="button" className={`btn btn-sm ${voice ? "btn-outline" : "btn-ghost"}`} onClick={toggleVoice} aria-pressed={voice} title={voice ? "Turn the voice off" : "Turn the voice on"}>{voice ? "🔊 Voice on" : "🔇 Voice off"}</button>
         <a className="btn btn-sm btn-ghost" href="/schedule">Schedule</a></div></header>
-      <h1>Scan your badge</h1>
-      <p className="muted">Hold your badge up to the camera, or tap it on the card reader.</p>
+      <h1>{faceMode ? "Look at the camera" : "Scan your badge"}</h1>
+      <p className="muted">{faceMode ? "Skynet will recognize you, then you pick Clock in, Break or Clock out. Badges and card readers still work." : "Hold your badge up to the camera, or tap it on the card reader."}</p>
+      {faceMode && faceStatus ? <p className="kiosk-face-status" role="status">{faceStatus}</p> : null}
 
       <input
         ref={inputRef} value={typed} onChange={(e) => setTyped(e.target.value)}
@@ -224,10 +283,11 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
       {(
         <div className="scanner" style={{ marginTop: 16, display: lookup || done ? "none" : undefined }}>
           <video ref={videoRef} muted playsInline />
-          <div className="frame" />
+          <canvas ref={faceCanvasRef} className="face-overlay" />
+          <div className="frame" style={{ display: faceMode ? "none" : undefined }} />
           {cameraState !== "on" ? (
             <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#fff", padding: 20, textAlign: "center" }}>
-              {cameraState === "unavailable" ? "No camera. Use a card reader or type the badge code above." : "Starting camera…"}
+              {cameraState === "unavailable" ? (cameraNote || "No camera.") + " Use a card reader or type the badge code above." : "Starting camera…"}
             </div>
           ) : null}
         </div>

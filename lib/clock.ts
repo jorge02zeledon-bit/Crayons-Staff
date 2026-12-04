@@ -8,7 +8,7 @@ export type Punch = {
   teacherId: string;
   type: PunchType;
   at: string;                 // ISO instant (UTC)
-  source: "kiosk-qr" | "kiosk-card" | "kiosk-tap" | "phone" | "admin";
+  source: "kiosk-qr" | "kiosk-card" | "kiosk-tap" | "kiosk-face" | "phone" | "admin";
   note?: string;
 };
 export type ClockState = "off" | "working" | "break";

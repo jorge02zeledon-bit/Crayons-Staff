@@ -137,3 +137,6 @@ table.hours .issue { color: var(--warn); font-size: 13px; }
 .btn.is-disabled { opacity: 0.5; pointer-events: none; }
 .skynet-prompt { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(10,10,18,0.85); color: #fff; font-size: 18px; text-align: center; }
 .skynet-prompt strong { color: #22c55e; margin-right: 8px; }
+
+.scanner .face-overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.kiosk-face-status { margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: #0a0a12; color: #f5b301; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }

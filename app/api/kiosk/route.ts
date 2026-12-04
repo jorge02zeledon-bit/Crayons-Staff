@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TYPES: PunchType[] = ["in", "break_start", "break_end", "out"];
-const SOURCES: Punch["source"][] = ["kiosk-qr", "kiosk-card", "kiosk-tap"];
+const SOURCES: Punch["source"][] = ["kiosk-qr", "kiosk-card", "kiosk-tap", "kiosk-face"];
 
 /**
  * POST /api/kiosk { badgeCode }               -> who this is and what they can do
