@@ -18,7 +18,7 @@ export default async function TimeOffPage() {
       <header className="topbar">
         <a className="btn btn-sm btn-ghost" href="/schedule">‹ My schedule</a>
         <h1 className="title" style={{ fontSize: 20 }}>Time off</h1>
-        {session.role === "admin" ? <a className="btn btn-sm btn-outline" href="/admin/timeoff">Review requests</a> : null}
+        {session.role === "admin" || session.role === "scheduler" ? <a className="btn btn-sm btn-outline" href="/admin/timeoff">Review requests</a> : null}
       </header>
       <TimeOff name={t?.name || ""} />
     </main>

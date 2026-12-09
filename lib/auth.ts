@@ -13,7 +13,8 @@ export const KIOSK_COOKIE = "cs_kiosk";
 const SESSION_DAYS = 30;
 const KIOSK_DAYS = 90;
 
-export type Session = { teacherId: string; role: "teacher" | "admin"; exp: number };
+export type Role = "teacher" | "admin" | "scheduler";
+export type Session = { teacherId: string; role: Role; exp: number };
 
 function secret(): string | null {
   if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;

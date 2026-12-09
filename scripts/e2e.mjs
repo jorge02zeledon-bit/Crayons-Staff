@@ -303,6 +303,39 @@ await page.reload();
 await page.waitForSelector(".staff-list");
 check(!(await text(".staff-list.section")).includes("Alex Rivera"), "removal persisted on the server");
 
+console.log("[Schedule admin: edits shifts, never sees hours]");
+{
+  // Dana (full admin) makes Tom a schedule admin.
+  const cur = (await (await page.request.get(base + "/api/state")).json()).state;
+  cur.teachers.find((t) => t.id === "t_tom").role = "scheduler";
+  check((await page.request.put(base + "/api/state", { data: cur })).ok(), "full admin can set the schedule-admin role");
+  await page.locator(".tab", { hasText: "Menu" }).click(); await page.waitForSelector(".menu-card");
+  await page.locator("button", { hasText: "Log out" }).first().click(); await page.waitForSelector("#who");
+  await page.selectOption("#who", "t_tom"); await page.fill("#pin", "2222"); await page.locator("button[type=submit]").click();
+  await page.waitForSelector(".sgrid");
+  check((await page.locator("button.shiftchip").count()) > 10, "schedule admin sees editable shift chips");
+  check((await page.locator(".tab", { hasText: "Week" }).count()) === 1 && (await page.locator(".tab", { hasText: "Hours" }).count()) === 0, "tabs include Week but not Hours");
+  check((await page.locator(".brand-mark").count()) === 0, "no Skynet door for a schedule admin");
+  await page.locator(".tab", { hasText: "Menu" }).click(); await page.waitForSelector(".menu-card");
+  check(!(await text("#app")).includes("Hours worked"), "menu has no Hours worked button");
+  check((await page.request.get(base + "/admin/hours.csv")).status() === 403, "hours CSV is refused");
+  await page.goto(base + "/admin/hours"); check(new URL(page.url()).pathname !== "/admin/hours", "hours page redirects away");
+  await page.goto(base + "/admin/timeoff"); await page.waitForSelector(".timeoff-card, .muted"); check(page.url().includes("/admin/timeoff"), "time-off review opens");
+  const mine = (await (await page.request.get(base + "/api/state")).json());
+  check(mine.role === "scheduler" && Array.isArray(mine.state.assignments) && mine.state.assignments.some((a) => a.published === null || a.published), "schedule admin receives the full schedule document");
+  const sneaky = JSON.parse(JSON.stringify(mine.state)); sneaky.teachers.find((t) => t.id === "t_tom").role = "admin";
+  check((await page.request.put(base + "/api/state", { data: sneaky })).status() === 403, "cannot promote self to full admin");
+  const st2 = JSON.parse(JSON.stringify(mine.state)); st2.settings.adminContact = "x"; 
+  check((await page.request.put(base + "/api/state", { data: st2 })).ok(), "can save ordinary schedule changes");
+  await page.goto(base + "/schedule/"); await page.waitForSelector(".sgrid");
+  await page.locator(".tab", { hasText: "Menu" }).click(); await page.waitForSelector(".menu-card");
+  await page.locator("button", { hasText: "Log out" }).first().click(); await page.waitForSelector("#who");
+  await login("Dana Reyes", "0000"); await page.waitForSelector(".sgrid");
+  const back = (await (await page.request.get(base + "/api/state")).json()).state;
+  back.teachers.find((t) => t.id === "t_tom").role = "teacher";
+  await page.request.put(base + "/api/state", { data: back });
+}
+
 console.log("[Admin: badges and hours]");
 await page.goto(base + "/admin/badges");
 await page.waitForSelector(".badge-card");

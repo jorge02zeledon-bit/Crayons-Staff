@@ -10,7 +10,7 @@ import { newBadgeCode } from "./auth";
  * core.js for the logic and the README for the fields.
  */
 export type Teacher = {
-  id: string; name: string; role: "teacher" | "admin"; usualArea: "preschool" | "elementary" | "both";
+  id: string; name: string; role: "teacher" | "admin" | "scheduler"; usualArea: "preschool" | "elementary" | "both";
   usualPositionId: string; usualLocationId?: string; pin: string; active?: boolean; badgeCode?: string;
 };
 export type ScheduleState = {

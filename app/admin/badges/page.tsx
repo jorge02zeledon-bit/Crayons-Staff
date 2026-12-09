@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
-import { isAdmin } from "@/lib/session";
+import { canManage } from "@/lib/session";
 import { loadState } from "@/lib/schedule";
 
 export const metadata: Metadata = { title: "Badges" };
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** Printable QR badges, one per person. A badge scan at the kiosk is the only way to clock. */
 export default async function BadgesPage() {
-  if (!(await isAdmin())) redirect("/schedule?next=/admin/badges");
+  if (!(await canManage())) redirect("/schedule?next=/admin/badges");
   const state = await loadState();
   const people = state.teachers.filter((t) => t.active !== false);
   const cards = await Promise.all(people.map(async (t) => ({ t, svg: await QRCode.toString(`CS:${t.badgeCode}`, { type: "svg", margin: 1, errorCorrectionLevel: "H" }) })));

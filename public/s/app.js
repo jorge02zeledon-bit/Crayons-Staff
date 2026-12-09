@@ -104,7 +104,10 @@
   function nowHour() { return Math.floor(nowMinutes() / 60); }
   function nowStamp() { return new Date().toISOString(); }
   function currentUser() { return session && state ? T()[session.teacherId] || null : null; }
-  function isAdmin(t) { return !!t && t.role === 'admin'; }
+  // 'admin' sees everything; 'scheduler' (schedule admin) sees and edits the schedule, staff, rooms and time off, but never hours.
+  function isAdmin(t) { return !!t && (t.role === 'admin' || t.role === 'scheduler'); }
+  function isFullAdmin(t) { return !!t && t.role === 'admin'; }
+  function roleLabel(t) { return t.role === 'admin' ? 'Admin' : t.role === 'scheduler' ? 'Schedule admin' : ''; }
   function activeTeachers() { return state.teachers.filter(function (t) { return t.active !== false; }); }
   function posLabel(id) { var p = P()[id]; return p ? p.label : 'Position not set'; }
   function locName(id) { var l = L()[id]; return l ? l.name : 'Location not set'; }
@@ -372,13 +375,13 @@
       '<section class="login-col"><h2>Staff Sign In</h2>' +
       '<form class="login-form" data-form="login" id="login-form">' +
       '<div class="field"><label for="who" class="sr-only">Your name</label><select class="select login-input" id="who" name="teacherId" data-change="login-person"><option value="">Your name</option>' +
-      people.map(function (t) { return '<option value="' + esc(t.id) + '"' + (sel && sel.id === t.id ? ' selected' : '') + '>' + esc(t.name) + (t.role === 'admin' ? ' (admin)' : '') + '</option>'; }).join('') + '</select></div>' +
+      people.map(function (t) { return '<option value="' + esc(t.id) + '"' + (sel && sel.id === t.id ? ' selected' : '') + '>' + esc(t.name) + (t.role === 'admin' ? ' (admin)' : t.role === 'scheduler' ? ' (schedule admin)' : '') + '</option>'; }).join('') + '</select></div>' +
       (ui.loginMaster
         ? '<div class="field"><label for="master" class="sr-only">Admin password</label><input class="input login-input" id="master" name="master" type="password" autocomplete="current-password" placeholder="Admin password"></div>'
         : '<div class="field"><label for="pin" class="sr-only">PIN</label><input class="input login-input" id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="PIN" aria-describedby="pin-hint"></div>') +
       (ui.loginError ? '<p class="login-error" role="alert">' + ICON.info + ' ' + esc(ui.loginError) + '</p>' : '') +
       '<p class="login-note" id="pin-hint">' + (sel && sel.pin ? 'Demo PIN for ' + esc(C.firstName(sel.name)) + ': <strong class="tnum">' + esc(sel.pin) + '</strong>.' : 'Your PIN is the 4-digit code the office gave you.') + '</p>' +
-      '<p class="login-note">' + (sel ? esc(sel.role === 'admin' ? 'Admin account.' : (sel.usualPosition || '') + (sel.usualArea ? ' · usually ' + (areaWord[sel.usualArea] || sel.usualArea) : '')) : 'Pick your name, then enter your PIN.') + '</p>' +
+      '<p class="login-note">' + (sel ? esc(sel.role === 'admin' ? 'Admin account.' : sel.role === 'scheduler' ? 'Schedule admin account.' : (sel.usualPosition || '') + (sel.usualArea ? ' · usually ' + (areaWord[sel.usualArea] || sel.usualArea) : '')) : 'Pick your name, then enter your PIN.') + '</p>' +
       '<button class="btn btn-primary btn-block btn-login" type="submit">' + (ui.loginMaster ? 'Sign In with Admin Password' : 'Sign In') + '</button>' +
       '<button class="btn btn-ghost btn-sm" type="button" data-action="login-master">' + (ui.loginMaster ? 'Use my PIN instead' : 'Admin? Use the admin password instead') + '</button>' +
       '</form></section>' +
@@ -704,19 +707,20 @@
       : [['dash', 'Dash', ICON.board], ['me', 'My day', ICON.calendar]];
     var extra = admin ? '' : '<a class="tab" href="/badge">' + ICON.person + '<span>Badge</span></a><a class="tab" href="/timeoff">' + ICON.sun + '<span>Time off</span></a>';
     // Sidebar (wide screens): the square next to the school name is the same quiet door for admins.
-    var brandTab = admin
+    var brandTab = isFullAdmin(currentUser())
       ? '<span class="tab-brand has-mark"><a class="brand-mark" href="/admin/skynet" aria-label="Skynet (beta)" tabindex="-1"></a>' + esc(state.settings.schoolName) + '</span>'
       : '<span class="tab-brand" aria-hidden="true">' + esc(state.settings.schoolName) + '</span>';
-    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? 2 : 3)) + '" aria-label="Sections">' + brandTab + tabs.map(function (t) {
+    var html = '<nav class="tabbar tabbar-' + (tabs.length + (admin ? (isFullAdmin(currentUser()) ? 2 : 1) : 3)) + '" aria-label="Sections">' + brandTab + tabs.map(function (t) {
       return '<a class="tab' + (active === t[0] ? ' is-active' : '') + '" href="#' + t[0] + '" data-action="nav" data-route="' + t[0] + '"' + (active === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></a>';
     }).join('');
-    html += extra + (admin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a><a class="tab" href="/admin/timeoff">' + ICON.sun + '<span>Time off' + (boot.pendingTimeOff ? ' <span class="tab-count">' + boot.pendingTimeOff + '</span>' : '') + '</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Hours</span></a>');
+    var fullAdmin = isFullAdmin(currentUser());
+    html += extra + (admin ? (fullAdmin ? '<a class="tab" href="/admin/hours">' + ICON.clock + '<span>Hours</span></a>' : '') + '<a class="tab" href="/admin/timeoff">' + ICON.sun + '<span>Time off' + (boot.pendingTimeOff ? ' <span class="tab-count">' + boot.pendingTimeOff + '</span>' : '') + '</span></a>' : '<a class="tab" href="/clock">' + ICON.clock + '<span>Hours</span></a>');
     html += '<button type="button" class="tab tab-logout" data-action="logout">' + ICON.logout + '<span>Log out</span></button>';
     return html + '</nav>';
   }
   // The square next to the school name: plain decoration for teachers, a quiet door to the Skynet trial for admins.
   function brandHtml() {
-    var admin = isAdmin(currentUser());
+    var admin = isFullAdmin(currentUser());
     return admin
       ? '<span class="brand has-mark"><a class="brand-mark" href="/admin/skynet" aria-label="Skynet (beta)" tabindex="-1"></a>' + esc(state.settings.schoolName) + '</span>'
       : '<span class="brand">' + esc(state.settings.schoolName) + '</span>';
@@ -861,7 +865,7 @@
     html += '<p class="section-sub section" style="margin-top:14px">Set each person’s usual area and position. Every shift is compared against it, and anything outside their usual area is labeled “Covering…” on their schedule.</p>';
     html += '<div class="staff-list section">' + state.teachers.map(function (t) {
       return '<div class="staff-row' + (t.active === false ? ' is-inactive' : '') + '">' + avatar(t) +
-        '<div><div class="s-name">' + esc(t.name) + (t.role === 'admin' ? ' <span class="badge">Admin</span>' : '') + (t.active === false ? ' <span class="badge">Inactive</span>' : '') + '</div>' +
+        '<div><div class="s-name">' + esc(t.name) + (roleLabel(t) ? ' <span class="badge">' + roleLabel(t) + '</span>' : '') + (t.active === false ? ' <span class="badge">Inactive</span>' : '') + '</div>' +
         '<div class="s-sub">Usually ' + esc(usualAreaWord(t)) + ' · ' + esc(posLabel(t.usualPositionId)) + (t.usualLocationId ? ' · ' + esc(locName(t.usualLocationId)) : '') + '</div></div>' +
         '<div class="s-actions"><button class="btn btn-sm btn-outline" type="button" data-action="edit-teacher" data-id="' + esc(t.id) + '">Edit</button>' +
         '<a class="btn btn-sm btn-ghost" href="#preview-' + esc(t.id) + '" data-action="nav" data-route="preview-' + esc(t.id) + '">View as</a>' +
@@ -1005,7 +1009,7 @@
       '<button class="btn btn-outline" type="button" data-action="go-classes">' + ICON.people + 'Classes (for tagging shifts)</button>' +
       '<p class="hint">Rooms appear on every shift and on each teacher\u2019s card. Add one for each classroom, then set each person\u2019s usual room on the staff list.</p></div>';
     html += '<div class="card menu-card section"><h2>Break clock</h2>' +
-      '<a class="btn btn-outline" href="/admin/hours">' + ICON.clock + 'Hours worked</a>' +
+      (isFullAdmin(currentUser()) ? '<a class="btn btn-outline" href="/admin/hours">' + ICON.clock + 'Hours worked</a>' : '') +
       '<a class="btn ' + (boot.pendingTimeOff ? 'btn-primary' : 'btn-outline') + '" href="/admin/timeoff">' + ICON.sun + 'Time-off requests' + (boot.pendingTimeOff ? ' <span class="badge">' + boot.pendingTimeOff + ' waiting</span>' : '') + '</a>' +
       '<a class="btn btn-outline" href="/admin/badges">' + ICON.people + 'Badges and QR codes</a>' +
       '<a class="btn btn-outline" href="/badge">' + ICON.person + 'My own badge</a>' +
@@ -1403,7 +1407,7 @@
       optionList(state.locations, m.usualLocationId, function (l) { return l.name; }) + '</select><p class="hint">Pre-fills new shifts and lets the app say “Tomorrow: Butterfly Room, as usual.”</p></div>' +
       '<div class="field"><label for="t-badge">Badge code</label><input class="input tnum" id="t-badge" name="badgeCode" autocomplete="off" autocapitalize="characters" value="' + esc(m.badgeCode || '') + '" placeholder="Leave blank to keep the printed QR code"><p class="hint">What the kiosk reads. Printed QR badges use the code shown here. Using plastic cards instead? Click in this box and tap the card on the reader; it types the card\u2019s number in. Then save.</p></div>' +
       '<div class="field-row"><div class="field"><label for="t-pin">4-digit PIN</label><input class="input tnum" id="t-pin" name="pin" inputmode="numeric" maxlength="4" value="' + esc(m.pin) + '"></div>' +
-      '<div class="field"><span class="label" id="t-role-label">Role</span><div class="seg" role="radiogroup" aria-labelledby="t-role-label">' + seg('role', 'teacher', 'Teacher') + seg('role', 'admin', 'Admin') + '</div></div></div>' +
+      '<div class="field"><span class="label" id="t-role-label">Role</span><div class="seg" role="radiogroup" aria-labelledby="t-role-label">' + seg('role', 'teacher', 'Teacher') + seg('role', 'scheduler', 'Schedule admin') + (isFullAdmin(currentUser()) ? seg('role', 'admin', 'Admin') : '') + '</div><p class="hint">Schedule admins build and publish the schedule, manage staff, rooms and time off, but never see hours worked.</p></div></div>' +
       '<label class="check"><input type="checkbox" name="active"' + (m.active !== false ? ' checked' : '') + '> Active (can log in and be scheduled)</label>' +
       '<div class="sheet-actions"><button class="btn btn-primary btn-block" type="submit">' + (s.isNew ? 'Add person' : 'Save') + '</button>' +
       (s.isNew || isSelf ? '' : '<button class="btn btn-danger btn-block" type="button" data-action="delete-teacher" data-id="' + esc(m.id) + '">Remove ' + esc(C.firstName(m.name)) + '</button>' +

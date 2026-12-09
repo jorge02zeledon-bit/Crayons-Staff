@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/session";
+import { getSession, isManager } from "@/lib/session";
 import { loadState, saveState, teacherView, validateIncoming, type ScheduleState } from "@/lib/schedule";
 import { storageMode } from "@/lib/store";
 import { notifyPublished } from "@/lib/notify";
@@ -14,15 +14,15 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const s = await loadState();
   const timeOff = approvedRanges(await allRequests().catch(() => []));
-  const pendingCount = session.role === "admin" ? (await allRequests().catch(() => [])).filter((r) => r.status === "pending").length : 0;
-  if (session.role === "admin") return NextResponse.json({ me: session.teacherId, role: "admin", state: s, storage: storageMode(), timeOff, pendingTimeOff: pendingCount });
+  const pendingCount = isManager(session.role) ? (await allRequests().catch(() => [])).filter((r) => r.status === "pending").length : 0;
+  if (isManager(session.role)) return NextResponse.json({ me: session.teacherId, role: session.role, state: s, storage: storageMode(), timeOff, pendingTimeOff: pendingCount });
   return NextResponse.json({ me: session.teacherId, role: "teacher", state: teacherView(s, session.teacherId), storage: storageMode(), timeOff: timeOff.filter((r) => r.teacherId === session.teacherId) });
 }
 
 /** PUT /api/state: admins save the whole document (the schedule builder works on it in the browser). */
 export async function PUT(request: Request) {
   const session = await getSession();
-  if (!session || session.role !== "admin") return NextResponse.json({ error: "Admins only." }, { status: 403 });
+  if (!session || !isManager(session.role)) return NextResponse.json({ error: "Admins only." }, { status: 403 });
   const incoming = await request.json().catch(() => null);
   if (!validateIncoming(incoming)) return NextResponse.json({ error: "That does not look like a schedule document." }, { status: 400 });
   const current = await loadState();
@@ -37,9 +37,15 @@ export async function PUT(request: Request) {
     return { ...t, badgeCode: code || undefined };
   });
   const next: ScheduleState = { ...incoming, teachers };
-  // The signed-in admin must stay an active admin.
+  // The signed-in admin must stay an active admin, and a schedule admin cannot change anyone's role to full admin (or their own).
   const me = next.teachers.find((t) => t.id === session.teacherId);
-  if (!me || me.role !== "admin" || me.active === false) return NextResponse.json({ error: "You cannot remove your own admin access." }, { status: 400 });
+  if (!me || !isManager(me.role) || me.active === false) return NextResponse.json({ error: "You cannot remove your own admin access." }, { status: 400 });
+  if (session.role === "scheduler") {
+    const before = new Map(current.teachers.map((t) => [t.id, t.role]));
+    const promoted = next.teachers.find((t) => t.role === "admin" && before.get(t.id) !== "admin");
+    if (promoted) return NextResponse.json({ error: "Only a full admin can make someone a full admin." }, { status: 403 });
+    if (me.role !== before.get(me.id)) return NextResponse.json({ error: "You cannot change your own role." }, { status: 403 });
+  }
   await saveState(next);
   // Tell people whose published shifts changed (the mobile app's push notifications).
   let notified: { people: number; devices: number } = { people: 0, devices: 0 };

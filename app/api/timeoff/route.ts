@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession, isAdmin } from "@/lib/session";
+import { canManage, getSession, isManager } from "@/lib/session";
 import { loadState, findTeacher } from "@/lib/schedule";
 import { allRequests, cancelRequest, createRequest, decideRequest, sortForList, validateNew } from "@/lib/timeoff";
 import { sendPush } from "@/lib/push";
@@ -17,7 +17,7 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const list = sortForList(await allRequests());
-  const mine = session.role === "admin" ? list : list.filter((r) => r.teacherId === session.teacherId);
+  const mine = isManager(session.role) ? list : list.filter((r) => r.teacherId === session.teacherId);
   return NextResponse.json({ requests: mine, role: session.role, me: session.teacherId });
 }
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
   const r = await createRequest(session.teacherId, v.value);
   // Tell the admins who have the app.
-  const admins = s.teachers.filter((t) => t.role === "admin" && t.active !== false).map((t) => t.id);
+  const admins = s.teachers.filter((t) => isManager(t.role) && t.active !== false).map((t) => t.id);
   sendPush(admins, { title: "Time-off request", body: `${who} asked for ${fmtRange(r.from, r.to)}.`, data: { url: "/admin/timeoff" } }).catch(() => {});
   return NextResponse.json({ ok: true, request: r });
 }
@@ -49,7 +49,7 @@ export async function PATCH(request: Request) {
     if (!r) return NextResponse.json({ error: "That request cannot be cancelled." }, { status: 409 });
     return NextResponse.json({ ok: true, request: r });
   }
-  if (!(await isAdmin())) return NextResponse.json({ error: "Admins only." }, { status: 403 });
+  if (!(await canManage())) return NextResponse.json({ error: "Admins only." }, { status: 403 });
   const status = b.status === "approved" || b.status === "denied" ? b.status : null;
   if (!status) return NextResponse.json({ error: "Approve or deny." }, { status: 400 });
   const r = await decideRequest(id, status, session.teacherId, String(b.reply ?? ""));

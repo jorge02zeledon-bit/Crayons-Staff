@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Core from "@/public/s/core.js";
-import { isAdmin } from "@/lib/session";
+import { canManage } from "@/lib/session";
 import { loadState } from "@/lib/schedule";
 import { allRequests } from "@/lib/timeoff";
 import { TimeOffAdmin } from "@/components/TimeOffAdmin";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 /** Approve or deny time-off requests; shows published shifts that fall on the requested days. */
 export default async function TimeOffAdminPage() {
-  if (!(await isAdmin())) redirect("/schedule?next=/admin/timeoff");
+  if (!(await canManage())) redirect("/schedule?next=/admin/timeoff");
   const state = await loadState();
   const names = Object.fromEntries(state.teachers.map((t) => [t.id, t.name]));
   const requests = await allRequests();
