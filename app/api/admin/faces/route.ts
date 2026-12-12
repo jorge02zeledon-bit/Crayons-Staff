@@ -11,7 +11,7 @@ export async function GET() {
   if (!(await isAdmin())) return NextResponse.json({ error: "Admins only." }, { status: 403 });
   const s = await loadState();
   const names = Object.fromEntries(s.teachers.map((t) => [t.id, t.name]));
-  const profiles = (await allProfiles()).map((p) => ({ ...p, name: names[p.teacherId] || p.teacherId }));
+  const profiles = (await allProfiles()).map((p) => ({ ...p, name: names[p.teacherId] || `${(s.settings.formerStaff || {})[p.teacherId] || "Someone"} (no longer on staff)`, orphan: !names[p.teacherId] }));
   return NextResponse.json({ profiles });
 }
 

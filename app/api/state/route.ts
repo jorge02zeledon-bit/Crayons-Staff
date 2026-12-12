@@ -4,6 +4,7 @@ import { loadState, saveState, teacherView, validateIncoming, type ScheduleState
 import { storageMode } from "@/lib/store";
 import { notifyPublished } from "@/lib/notify";
 import { allRequests, approvedRanges } from "@/lib/timeoff";
+import { pruneProfiles } from "@/lib/faces";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,8 @@ export async function PUT(request: Request) {
     if (me.role !== before.get(me.id)) return NextResponse.json({ error: "You cannot change your own role." }, { status: 403 });
   }
   await saveState(next);
+  // A removed person's face signature goes with them.
+  if (next.teachers.length < current.teachers.length) { try { await pruneProfiles(new Set(next.teachers.map((t) => t.id))); } catch { /* best effort */ } }
   // Tell people whose published shifts changed (the mobile app's push notifications).
   let notified: { people: number; devices: number } = { people: 0, devices: 0 };
   try { const r = await notifyPublished(current, next); notified = { people: r.people, devices: r.devices }; } catch { /* never block saving on push */ }

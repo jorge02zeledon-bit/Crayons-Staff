@@ -30,6 +30,14 @@ export async function addSample(teacherId: string, descriptor: number[]): Promis
   return p;
 }
 
+/** Drop profiles for people who are no longer on the staff list (after a removal). */
+export async function pruneProfiles(keepIds: Set<string>): Promise<number> {
+  const list = await allProfiles();
+  const next = list.filter((p) => keepIds.has(p.teacherId));
+  if (next.length !== list.length) await saveAll(next);
+  return list.length - next.length;
+}
+
 export async function removeProfile(teacherId: string): Promise<boolean> {
   const list = await allProfiles();
   const next = list.filter((x) => x.teacherId !== teacherId);
