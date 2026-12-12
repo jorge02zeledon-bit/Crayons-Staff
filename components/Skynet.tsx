@@ -3,11 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type Person = { id: string; name: string };
 type Profile = { teacherId: string; name: string; samples: number[][]; updatedAt: string };
-type Hit = { box: { x: number; y: number; w: number; h: number }; label: string; distance: number; known: boolean };
+type Hit = { box: { x: number; y: number; w: number; h: number }; label: string; distance: number; known: boolean; closest: string | null };
 // The library is loaded only on this page, after the first render, since it is several megabytes.
 type FaceApi = typeof import("@vladmandic/face-api");
 
-const MATCH = 0.55; // Euclidean distance below this counts as the same person (library default 0.6).
+const MATCH = 0.6; // Euclidean distance below this counts as the same person (the library's default).
 
 function dist(a: number[], b: number[]) { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); }
 function bestMatch(desc: number[], profiles: Profile[]): { profile: Profile | null; distance: number } {
@@ -121,7 +121,7 @@ export function Skynet({ people }: { people: Person[] }) {
               const d = Array.from(r.descriptor);
               const m = bestMatch(d, profilesRef.current);
               const known = !!m.profile && m.distance < MATCH;
-              return { box: { x: r.detection.box.x * sx, y: r.detection.box.y * sy, w: r.detection.box.width * sx, h: r.detection.box.height * sy }, label: known ? m.profile!.name : "Unknown", distance: m.distance, known };
+              return { box: { x: r.detection.box.x * sx, y: r.detection.box.y * sy, w: r.detection.box.width * sx, h: r.detection.box.height * sy }, label: known ? m.profile!.name : "Unknown", distance: m.distance, known, closest: m.profile ? m.profile.name : null };
             });
             // Keep the biggest face's descriptor for enrollment from the camera.
             const biggest = results.slice().sort((a, b) => b.detection.box.area - a.detection.box.area)[0];
@@ -223,6 +223,7 @@ export function Skynet({ people }: { people: Person[] }) {
       <div className={`skynet-readout ${top ? (top.known ? "is-known" : "is-unknown") : ""}`} aria-live="polite">
         {!ready ? status : camera !== "on" ? "Waiting for the camera…" : !top ? "SCANNING… no face in view" : top.known ? `IDENTIFIED: ${top.label}` : "UNKNOWN SUBJECT"}
         {top && top.known ? <span className="muted"> · match {Math.max(0, Math.round((1 - top.distance / MATCH) * 100))}%</span> : null}
+        {top && !top.known ? <span className="muted"> · {top.closest ? `closest: ${top.closest} (${top.distance.toFixed(2)}, needs under ${MATCH})` : profiles.length ? "no one close" : "nobody enrolled yet"}</span> : null}
       </div>
       <div className="row-actions">
         <button className="btn btn-sm btn-outline" type="button" onClick={() => setFacing(facing === "user" ? "environment" : "user")}>Flip camera</button>

@@ -17,8 +17,9 @@ export async function POST(request: Request) {
   const b = await request.json().catch(() => ({}));
   if (!isDescriptor(b.descriptor)) return NextResponse.json({ error: "No face signature was sent." }, { status: 400 });
   const m = await matchDescriptor(b.descriptor);
-  if (!m.profile || m.distance >= PUNCH_DISTANCE) return NextResponse.json({ match: false, distance: m.distance });
   const s = await loadState();
+  const closest = m.profile ? findTeacher(s, m.profile.teacherId)?.name || null : null;
+  if (!m.profile || m.distance >= PUNCH_DISTANCE) return NextResponse.json({ match: false, distance: m.distance, closest });
   const t = findTeacher(s, m.profile.teacherId);
   if (!t || t.active === false || !t.badgeCode) return NextResponse.json({ match: false, distance: m.distance });
   return NextResponse.json({ match: true, teacher: { id: t.id, name: t.name }, badgeCode: t.badgeCode, distance: m.distance });

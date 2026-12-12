@@ -166,7 +166,7 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
       const r = await fetch("/api/kiosk/face", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptor: Array.from(biggest.descriptor) }) });
       const j = await r.json();
       if (!r.ok) { setFaceStatus(j.error || "Skynet is not available."); return; }
-      if (!j.match) { setFaceStatus("Face not recognized. Scan your badge instead, or ask the office to enroll you."); faceStreak.current = { id: "", n: 0 }; return; }
+      if (!j.match) { setFaceStatus("Face not recognized. Scan your badge instead, or ask the office to enroll you." + (j.closest ? ` (closest: ${j.closest}, ${Number(j.distance).toFixed(2)})` : "")); faceStreak.current = { id: "", n: 0 }; return; }
       const st = faceStreak.current;
       faceStreak.current = st.id === j.teacher.id ? { id: st.id, n: st.n + 1 } : { id: j.teacher.id, n: 1 };
       setFaceStatus(`Recognizing ${j.teacher.name}…`);
@@ -192,7 +192,8 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
       if (!video || !navigator.mediaDevices?.getUserMedia) { setCameraState("unavailable"); return; }
       try {
         let stream: MediaStream;
-        try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); }
+        // Badge scanning wants the camera on the back; Skynet wants the one facing the person.
+        try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: faceModeRef.current ? "user" : "environment" }, audio: false }); }
         catch { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
         if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
         streamRef.current = stream;
@@ -238,7 +239,7 @@ export function Kiosk({ schoolName }: { schoolName: string }) {
     }
     start();
     return () => { stop = true; cancelAnimationFrame(raf); streamRef.current?.getTracks().forEach((t) => t.stop()); };
-  }, [identify]);
+  }, [identify, faceMode]);
 
   return (
     <main className="kiosk">

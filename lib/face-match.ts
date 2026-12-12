@@ -1,8 +1,8 @@
 import { allProfiles, type FaceProfile } from "./faces";
 
 /** Shared matching so the kiosk and the admin page agree on who a face is. */
-export const MATCH_DISTANCE = 0.55; // identify
-export const PUNCH_DISTANCE = 0.5;  // stricter for recording time
+export const MATCH_DISTANCE = 0.6;  // identify (the library's default)
+export const PUNCH_DISTANCE = 0.55; // a little stricter for recording time
 
 export function distance(a: number[], b: number[]): number {
   let s = 0;
